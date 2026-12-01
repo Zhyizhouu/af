@@ -1,0 +1,17 @@
+name: go.mod drift
+
+# The Vercel build image has no Go, so the drift check runs here instead of in the prebuild.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: sh scripts/check-go-mod.sh
