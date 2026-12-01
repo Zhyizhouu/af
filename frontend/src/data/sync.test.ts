@@ -339,6 +339,11 @@ describe('sync', () => {
         hidden: ['todo'],
       },
       hiddenPrograms: ['audio'],
+      ledger: {
+        proctorMinutes: 90,
+        currency: 'USD',
+        rates: { proctor: { amount: 20, per: 'session' }, ta: { amount: 5, per: 'hour' } },
+      },
       updatedAt: 2,
     });
 
@@ -353,6 +358,58 @@ describe('sync', () => {
       hidden: ['todo'],
     });
     expect(pushed!.hiddenPrograms).toEqual(['audio']);
+    expect(pushed!.ledger).toEqual({
+      proctorMinutes: 90,
+      currency: 'USD',
+      rates: { proctor: { amount: 20, per: 'session' }, ta: { amount: 5, per: 'hour' } },
+    });
+  });
+
+  it('pushes the default ledger for a stored settings row without one', async () => {
+    await db().settings.put({
+      id: 'app',
+      theme: 'dark',
+      font: 'consolas',
+      fullWidth: false,
+      dashboard: { rows: [], hidden: [] },
+      hiddenPrograms: [],
+      updatedAt: 2,
+    } as never);
+
+    await syncAll('uid-1');
+
+    expect(written.get('users/uid-1/settings/app')!.ledger).toEqual({
+      proctorMinutes: 120,
+      currency: 'IDR',
+      rates: { proctor: null, ta: null },
+    });
+  });
+
+  it('reads ledger settings from a remote settings document', async () => {
+    remote.set('users/uid-1/settings/app', {
+      ledger: { proctorMinutes: 60, currency: 'EUR', rates: { ta: { amount: 3, per: 'hour' } } },
+      updatedAt: Timestamp.fromMillis(5000),
+    });
+
+    await syncAll('uid-1');
+
+    expect((await db().settings.get('app'))!.ledger).toEqual({
+      proctorMinutes: 60,
+      currency: 'EUR',
+      rates: { proctor: null, ta: { amount: 3, per: 'hour' } },
+    });
+  });
+
+  it('reads a settings document without ledger as the defaults', async () => {
+    remote.set('users/uid-1/settings/app', { theme: 'dark', updatedAt: Timestamp.fromMillis(5000) });
+
+    await syncAll('uid-1');
+
+    expect((await db().settings.get('app'))!.ledger).toEqual({
+      proctorMinutes: 120,
+      currency: 'IDR',
+      rates: { proctor: null, ta: null },
+    });
   });
 
   // Written by a build from before the dashboard used rows. Dropping it on
@@ -695,5 +752,77 @@ describe('sync', () => {
     expect(queried).not.toContain('users/uid-1/events');
     expect((await db().calendarEvents.get('legacy'))!.title).toBe('no syncedAt');
     expect(Date.now() - (await db().syncMarks.get('events'))!.fullAt).toBeLessThan(60_000);
+  });
+
+  it('round trips a goal through Firestore', async () => {
+    await db().goals.put({
+      id: 'goal-1',
+      title: 'Read',
+      kind: 'habit',
+      habitId: 'h1',
+      taskId: null,
+      target: 4,
+      period: 'once',
+      due: 9_000_000,
+      count: 2,
+      sortOrder: 3,
+      createdAt: 1000,
+      updatedAt: 2000,
+      deleted: false,
+    });
+
+    await syncAll('uid-1');
+
+    const pushed = written.get('users/uid-1/goals/goal-1')!;
+    expect(pushed.due).toBeInstanceOf(Timestamp);
+    const back = { ...pushed, updatedAt: Timestamp.fromMillis(9000) };
+    await db().goals.clear();
+    remote.set('users/uid-1/goals/goal-1', back);
+
+    await syncAll('uid-1');
+
+    expect(await db().goals.get('goal-1')).toEqual({
+      id: 'goal-1',
+      title: 'Read',
+      kind: 'habit',
+      habitId: 'h1',
+      taskId: null,
+      target: 4,
+      period: 'once',
+      due: 9_000_000,
+      count: 2,
+      sortOrder: 3,
+      createdAt: 1000,
+      updatedAt: 9000,
+      deleted: false,
+    });
+  });
+
+  it('clamps a hostile goal document on the way in', async () => {
+    remote.set('users/uid-1/goals/evil', {
+      title: `  ${'x'.repeat(500)}  `,
+      kind: 'money',
+      period: 'forever',
+      target: 0,
+      count: -5,
+      due: 'soon',
+      habitId: 42,
+      taskId: '  ',
+      updatedAt: Timestamp.fromMillis(5000),
+    });
+
+    await syncAll('uid-1');
+
+    const row = (await db().goals.get('evil'))!;
+    expect(row.title).toHaveLength(120);
+    expect(row).toMatchObject({
+      kind: 'count',
+      period: 'week',
+      target: 1,
+      count: 0,
+      habitId: null,
+      taskId: null,
+    });
+    expect(row.due).toBeNull();
   });
 });

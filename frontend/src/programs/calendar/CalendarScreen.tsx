@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
 import { cn } from 'cn';
 import { Button } from '../../components/ui/button';
+import { DateToolbar } from '../../components/DateToolbar';
 import { useSession } from '../../app/session';
 import { readAgenda, type AgendaEntry } from '../../data/agenda';
 import { clock, dayStamp } from '../../data/format';
 import { entryEnd, findOverlaps, todoInstant } from '../../data/overlap';
-import { hexToRgba } from '../../data/tones';
+import { hexToRgba, toneText } from '../../data/tones';
 import { useIsMobile } from '../../hooks/use-mobile';
-import { dayFromKey, keyFromDay } from '../habits/time';
+import { dayFromKey, keyFromDay, weekdayShortMonFirst } from '../habits/time';
 import { listTodosInRange, toggleTodo, withSteps, type TodoWithStep } from '../todo/store';
 import {
   builtInCategories,
@@ -30,11 +32,13 @@ import {
   type CalendarView,
   type Lane,
 } from './store';
+import { ATTR } from '../../app/transition/attrs';
 import { EventEditor } from './EventEditor';
 import {
   DockPanel,
   DockPill,
   TickBox,
+  NowNotch,
   TodoBlock,
   TodoStep,
   TodoText,
@@ -55,7 +59,12 @@ export function CalendarScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 's
   const { revision, requestSync } = useSession();
   const narrow = useIsMobile() || paneWidth === 'split';
 
-  const [view, setView] = useState<CalendarView>('month');
+  const incoming = (useLocation().state as { view?: CalendarView } | null)?.view;
+  const [view, setView] = useState<CalendarView>(() => {
+    if (!incoming || !Object.hasOwn(viewLabels, incoming)) return 'month';
+    // A split pane has no week view; the nearest grid view keeps the lift working.
+    return paneWidth === 'split' && incoming === 'week' ? 'threeDay' : incoming;
+  });
   const [anchor, setAnchor] = useState(() => dayKey(new Date()));
   const [entries, setEntries] = useState<AgendaEntry[]>([]);
   const [todos, setTodos] = useState<TodoWithStep[]>([]);
@@ -71,6 +80,8 @@ export function CalendarScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 's
   const selectedOutside = selectedKey < rangeFrom || selectedKey > rangeTo;
   const extraKey = selectedOutside ? selectedKey : '';
   const [agendaTick, setAgendaTick] = useState(0);
+  const [agendaLoaded, setAgendaLoaded] = useState(false);
+  const [todosLoaded, setTodosLoaded] = useState(false);
   const [todoTick, setTodoTick] = useState(0);
 
   useEffect(() => {
@@ -80,6 +91,7 @@ export function CalendarScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 's
       if (cancelled) return;
       setEntries(nextEntries);
       setCategories(nextCategories);
+      setAgendaLoaded(true);
     })();
     return () => {
       cancelled = true;
@@ -94,11 +106,14 @@ export function CalendarScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 's
   useEffect(() => {
     if (view === 'year') return;
     let cancelled = false;
+    setTodosLoaded(false);
     void (async () => {
       const rows = await listTodosInRange(rangeFrom, rangeTo);
       if (extraKey) rows.push(...(await listTodosInRange(extraKey, extraKey)));
       const withStep = await withSteps(rows);
-      if (!cancelled) setTodos(withStep);
+      if (cancelled) return;
+      setTodos(withStep);
+      setTodosLoaded(true);
     })();
     return () => {
       cancelled = true;
@@ -141,74 +156,30 @@ export function CalendarScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 's
       : ['year', 'month', 'week', 'threeDay', 'day'];
 
   return (
-    <div className="page page--tall cal px-4! py-4! md:px-8! md:py-6! font-sans text-foreground">
-      <div className="flex flex-wrap items-center gap-2.5">
-        <div className="flex items-center gap-1">
-          <Button
-            variant="raised"
-            size="icon"
-            className="h-9 w-9 rounded-[8px]"
-            aria-label="Previous"
-            onClick={() => setAnchor(stepAnchor(view, anchor, -1))}
-          >
-            <ChevronLeft size={16} aria-hidden />
-          </Button>
-          <Button
-            variant="raised"
-            size="icon"
-            className="h-9 w-9 rounded-[8px]"
-            aria-label="Next"
-            onClick={() => setAnchor(stepAnchor(view, anchor, 1))}
-          >
-            <ChevronRight size={16} aria-hidden />
-          </Button>
-        </div>
-        <span className="min-w-[12ch] text-[15px] font-medium">{rangeLabel(view, anchor)}</span>
-        <Button
-          variant="raised"
-          className="h-9 min-h-11 rounded-[8px] text-[13px] md:min-h-9"
-          onClick={() => {
+    <div {...{ [ATTR.view]: view }} className="page page--tall cal px-4! py-4! md:px-8! md:py-6! font-sans text-foreground">
+      <div {...{ [ATTR.toolbar]: '' }}>
+        <DateToolbar
+          label={rangeLabel(view, anchor)}
+          onPrev={() => setAnchor(stepAnchor(view, anchor, -1))}
+          onNext={() => setAnchor(stepAnchor(view, anchor, 1))}
+          onToday={() => {
             const today = dayKey(new Date());
             setAnchor(today);
             setSelected(today);
           }}
-        >
-          Today
-        </Button>
-
-        <div
-          role="group"
-          aria-label="View"
-          className="inline-flex gap-0.5 rounded-[10px] border border-white/[0.07] bg-[#050506] p-[3px] shadow-[inset_0_2px_4px_rgba(0,0,0,0.6)]"
-        >
-          {views.map((option) => (
-            <button
-              key={option}
-              type="button"
-              aria-pressed={view === option}
-              onClick={() => setView(option)}
-              className={cn(
-                'h-8 rounded-[7px] px-3 text-xs font-medium',
-                view === option
-                  ? 'glow-active text-foreground'
-                  : 'text-muted-foreground hover:text-foreground',
-              )}
-            >
-              {paneWidth === 'split' ? viewLabels[option].short : viewLabels[option].label}
-            </button>
-          ))}
-        </div>
-
-        <span className="flex-1" />
-
-        <Button
-          variant="gradient"
-          className="h-9 min-h-11 rounded-[8px] text-[13px] md:min-h-9"
-          onClick={() => setEditing({ start: withHour(selected, 9) })}
-        >
-          <Plus size={16} aria-hidden />
-          New event
-        </Button>
+          views={views.map((option) => ({
+            id: option,
+            label: paneWidth === 'split' ? viewLabels[option].short : viewLabels[option].label,
+          }))}
+          view={view}
+          onView={setView}
+          trailing={
+            <Button className="dt-ctl" onClick={() => setEditing({ start: withHour(selected, 9) })}>
+              <Plus size={16} aria-hidden />
+              New event
+            </Button>
+          }
+        />
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto">
@@ -240,6 +211,7 @@ export function CalendarScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 's
             entries={visible}
             categories={categories}
             todos={todos}
+            dataReady={agendaLoaded && todosLoaded}
             narrow={narrow}
             onTick={(id) => void tick(id)}
             onSlot={(start) => setEditing({ start })}
@@ -290,8 +262,6 @@ function rangeLabel(view: CalendarView, anchor: Date): string {
 
 const withHour = (day: Date, hour: number) =>
   new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour);
-
-const tintedText = (color: string): string => `color-mix(in srgb, ${color} 70%, white)`;
 
 const localDayKey = (day: Date): string =>
   keyFromDay(new Date(Date.UTC(day.getFullYear(), day.getMonth(), day.getDate())));
@@ -388,7 +358,7 @@ function MonthView({
     <div className="surface-3d shrink-0 rounded-2xl p-5">
       <span className="text-[15px] font-semibold">{monthFormat.format(anchor)}</span>
       <div className="mt-4 grid grid-cols-7 gap-1 text-center">
-        {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((name) => (
+        {weekdayShortMonFirst.map((name) => (
           <span key={name} className="text-[11px] tracking-wide text-muted-foreground uppercase">
             {name}
           </span>
@@ -657,6 +627,7 @@ function TimeGrid({
   entries,
   categories,
   todos,
+  dataReady,
   narrow,
   onTick,
   onSlot,
@@ -665,6 +636,7 @@ function TimeGrid({
   entries: AgendaEntry[];
   categories: EventCategory[];
   todos: TodoWithStep[];
+  dataReady: boolean;
   narrow: boolean;
   onTick: (id: string) => void;
   onSlot: (start: Date) => void;
@@ -703,9 +675,13 @@ function TimeGrid({
     return holdsToday ? current.getHours() : 8;
   }, [entries, todos, range]);
 
+  const scrollKey = `${localDayKey(range.start)}|${localDayKey(range.end)}|${firstHour}`;
+  const [scrolledKey, setScrolledKey] = useState('');
+
   useEffect(() => {
     scroller.current?.scrollTo({ top: Math.max(0, firstHour - 1) * hourHeight });
-  }, [range, firstHour]);
+    setScrolledKey(scrollKey);
+  }, [range, firstHour, scrollKey]);
 
   const columns = `48px repeat(${days.length}, minmax(0, 1fr))`;
 
@@ -764,10 +740,14 @@ function TimeGrid({
 
       <div
         ref={scroller}
+        {...{
+          [ATTR.grid]: '',
+          [ATTR.ready]: dataReady && scrolledKey === scrollKey ? '' : undefined,
+        }}
         className="grid min-h-0 flex-1 gap-0 overflow-y-auto"
         style={{ gridTemplateColumns: columns }}
       >
-        <div className="flex flex-col">
+        <div {...{ [ATTR.gutter]: '' }} className="flex flex-col">
           {hours.map((hour) => (
             <span
               key={hour}
@@ -782,6 +762,11 @@ function TimeGrid({
         {layouts.map(({ day, lanes, docks }) => (
           <div
             key={day.toISOString()}
+            /* data-cal-col holds the device-local day key; find today's column through data-cal-today, not a Jakarta key. */
+            {...{
+              [ATTR.col]: localDayKey(day),
+              [ATTR.today]: isSameDay(day, now) ? '' : undefined,
+            }}
             className="relative border-l border-white/[0.06]"
             style={{
               height: hourHeight * 24,
@@ -816,6 +801,7 @@ function TimeGrid({
                     place={place}
                     past={lane.entry.end < now.getTime()}
                     touch={narrow}
+                    nowTop={isSameDay(day, now) ? (minutesOf(now) / 60) * hourHeight : null}
                     onTick={onTick}
                   />
                 );
@@ -829,6 +815,7 @@ function TimeGrid({
                   categories={categories}
                   place={place}
                   past={entry.end.getTime() < now.getTime()}
+                  now={isSameDay(day, now) ? now : null}
                   docked={docks.some((dock) => dock.id === entry.id)}
                 />
               );
@@ -860,31 +847,40 @@ function EventBlock({
   categories,
   place,
   past,
+  now,
   docked,
 }: {
   entry: AgendaEntry;
   categories: EventCategory[];
   place: { left: string; width: string };
   past: boolean;
+  now: Date | null;
   docked: boolean;
 }) {
   const startMinutes = minutesOf(entry.start);
   const spanMinutes = Math.min((entryEnd(entry) - entry.start.getTime()) / 60_000, 24 * 60 - startMinutes);
   const color = entryColour(entry, categories);
+  const height = (spanMinutes / 60) * hourHeight - 2;
+  const nowMinutes = now ? minutesOf(now) : -1;
+  const holdsNow = nowMinutes >= startMinutes && nowMinutes < startMinutes + spanMinutes;
+  const tint = hexToRgba(color, past ? 0.07 : 0.14);
   return (
     <div
-      className={cn('absolute overflow-hidden rounded-lg px-2.5 py-1.5 text-[12px]', docked && 'pr-12', past && 'opacity-50')}
+      className={cn('absolute z-[2] overflow-hidden rounded-lg px-2.5 py-1.5 text-[12px]', docked && 'pr-12')}
       style={{
         top: (startMinutes / 60) * hourHeight,
-        height: (spanMinutes / 60) * hourHeight - 2,
+        height,
         ...place,
-        background: hexToRgba(color, 0.14),
-        border: `1px solid ${hexToRgba(color, 0.35)}`,
-        color: tintedText(color),
+        backgroundColor: 'var(--c-panel)',
+        backgroundImage: `linear-gradient(${tint}, ${tint})`,
+        border: `1px solid ${hexToRgba(color, past ? 0.2 : 0.35)}`,
+        color: past ? 'var(--c-ink-3)' : toneText(color),
       }}
       title={entry.title}
     >
       <span className="block truncate font-semibold">{entry.title}</span>
+      {past && <span className="sr-only">Ended</span>}
+      {holdsNow && <NowNotch top={(nowMinutes / 60) * hourHeight - (startMinutes / 60) * hourHeight} />}
     </div>
   );
 }
@@ -892,10 +888,12 @@ function EventBlock({
 function NowLine({ now }: { now: Date }) {
   return (
     <div
-      className="pointer-events-none absolute right-0 left-0 h-[2px] bg-[#fb7185] shadow-[0_0_10px_#fb7185]"
+      aria-hidden="true"
+      data-testid="now-line"
+      className="pointer-events-none absolute right-0 left-0 z-[1] h-[2px] bg-[var(--c-danger,#fb7185)]"
       style={{ top: (minutesOf(now) / 60) * hourHeight }}
     >
-      <span className="absolute -top-1 -left-[5px] size-2.5 rounded-full bg-[#fb7185] shadow-[0_0_12px_#fb7185]" />
+      <span className="absolute -top-1 -left-[5px] size-2.5 rounded-full bg-[var(--c-danger,#fb7185)]" />
     </div>
   );
 }
@@ -927,14 +925,15 @@ function AllDayCell({
             <div
               key={item.todo.id}
               className={cn(
-                'flex min-w-0 items-center gap-1 rounded-full py-0.5 pr-2 pl-1 text-[11px]',
+                'flex min-w-0 items-center gap-1 rounded-[var(--c-radius-sm,4px)] py-0.5 text-[11px]',
+                dense ? 'justify-center px-1' : 'pr-2 pl-1',
                 dashed,
                 touch && 'min-h-11',
               )}
               title={item.todo.text}
             >
               <TickBox item={item} onTick={onTick} touch={touch} className="size-3.5 rounded-[4px]" />
-              <TodoText item={item} className="flex-1" />
+              {!dense && <TodoText item={item} className="flex-1" />}
               {!dense && <TodoStep item={item} className="shrink-0 gap-1" />}
             </div>
           );
@@ -943,8 +942,8 @@ function AllDayCell({
         return (
           <div
             key={chip.entry.id}
-            className="truncate rounded-full px-2 py-0.5 text-[11px] font-medium"
-            style={{ background: hexToRgba(color, 0.22), color: tintedText(color) }}
+            className="truncate rounded-[var(--c-radius-sm,4px)] px-2 py-0.5 text-[11px] font-medium"
+            style={{ background: hexToRgba(color, 0.22), color: toneText(color) }}
             title={chip.entry.title}
           >
             {chip.entry.title}

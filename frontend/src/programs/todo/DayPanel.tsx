@@ -1,36 +1,18 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, X } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { cn } from 'cn';
-import { Button } from '../../components/ui/button';
-import { Checkbox } from '../../components/ui/checkbox';
 import { Input } from '../../components/ui/input';
 import type { AgendaEntry } from '../../data/agenda';
 import type { TodoItemRow } from '../../data/db';
 import { entryEnd } from '../../data/overlap';
 import { jakartaClock } from '../habits/time';
-import { StepMark } from './StepMark';
-import { addTodo, deleteTodo, dragIndexes, setTodoTime, toggleTodo, type TodoWithStep } from './store';
+import { addTodo, dragIndexes, setTodoTime } from './store';
+import { AddForm, RowCells, type TodoMeta } from './TodoParts';
 import type { After, RowProps } from './useTodoDrag';
-
-export interface TodoMeta {
-  task: TodoWithStep['task'];
-  clash: AgendaEntry[];
-}
 
 export type MetaOf = (id: string) => TodoMeta;
 
 const accent = 'text-[var(--af-accent)]';
-
-export function DuringChip({ clash }: { clash: AgendaEntry[] }) {
-  const first = clash[0];
-  if (!first) return null;
-  return (
-    <span className={cn('inline-flex min-w-0 items-center gap-1.5 font-semibold', accent)}>
-      <span aria-hidden className="size-2 shrink-0 rounded-[2px] bg-[var(--af-accent)]" />
-      <span className="truncate">{`during ${first.title}${clash.length > 1 ? ` +${clash.length - 1}` : ''}`}</span>
-    </span>
-  );
-}
 
 interface DayPanelProps {
   day: string;
@@ -59,18 +41,7 @@ export function DayPanel({
   archived,
   footer,
 }: DayPanelProps) {
-  const [text, setText] = useState('');
-  const [time, setTime] = useState('');
   const [showArchived, setShowArchived] = useState(false);
-
-  const submit = () => {
-    if (!text.trim()) return;
-    void after(() => addTodo(text, day, { time: time || null })).then((saved) => {
-      if (!saved) return;
-      setText('');
-      setTime('');
-    });
-  };
 
   const indexes = dragIndexes(open);
   const clashes = (item: TodoItemRow) => !narrow && !!item.time && metaOf(item.id).clash.length > 0;
@@ -113,31 +84,7 @@ export function DayPanel({
           {headerAction}
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          <Input
-            className="inset-field min-w-[8rem] flex-1"
-            placeholder="Add an item…"
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') submit();
-            }}
-          />
-          <Input
-            type="time"
-            step={300}
-            aria-label="Time"
-            className="inset-field w-auto"
-            value={time}
-            onChange={(event) => setTime(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') submit();
-            }}
-          />
-          <Button variant="raised" size="sm" className="h-9" disabled={!text.trim()} onClick={submit}>
-            Add
-          </Button>
-        </div>
+        <AddForm variant="day" onAdd={(text, time) => after(() => addTodo(text, day, { time }))} />
 
         {open.length === 0 ? (
           <p data-todo-empty className="mt-3 text-[13px] text-muted-foreground">
@@ -248,21 +195,6 @@ function TimeCell({
   );
 }
 
-function RowBody({ item, meta, narrow }: { item: TodoItemRow; meta: TodoMeta; narrow: boolean }) {
-  const chip = narrow && !item.checked && meta.clash.length > 0;
-  return (
-    <div className="min-w-0">
-      <span className={cn('block truncate text-sm', item.checked && 'text-subtle-foreground line-through')}>{item.text}</span>
-      {(meta.task || chip) && (
-        <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
-          {meta.task && <StepMark task={meta.task} />}
-          {chip && <DuringChip clash={meta.clash} />}
-        </div>
-      )}
-    </div>
-  );
-}
-
 function TodoRow({
   item,
   after,
@@ -295,16 +227,13 @@ function TodoRow({
           onCommit={(next) => void after(() => setTodoTime(item.id, next))}
         />
       )}
-      <Checkbox
-        checked={item.checked}
-        onCheckedChange={() => void after(() => toggleTodo(item.id))}
-        aria-label={item.text}
-        className="inset-field mt-px size-[18px] rounded-[5px] border-white/10 text-white data-[state=checked]:border-white/20 data-[state=checked]:bg-white/10"
+      <RowCells
+        variant="day"
+        item={item}
+        meta={meta}
+        chip={narrow && !item.checked && meta.clash.length > 0}
+        after={after}
       />
-      <RowBody item={item} meta={meta} narrow={narrow} />
-      <Button variant="ghost" size="icon-xs" aria-label="Delete" onClick={() => void after(() => deleteTodo(item.id))}>
-        <X size={14} aria-hidden />
-      </Button>
     </li>
   );
 }

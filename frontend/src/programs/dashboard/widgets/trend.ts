@@ -9,9 +9,9 @@ export const trendUpColor = 'var(--trend-up)';
 export const trendFlatColor = 'var(--trend-flat)';
 export const trendDownColor = 'var(--trend-down)';
 
-export const trendUpSoft = 'rgba(52,211,153,0.35)';
-export const trendFlatSoft = 'rgba(255,255,255,0.3)';
-export const trendDownSoft = 'rgba(251,113,133,0.35)';
+export const trendUpSoft = 'color-mix(in srgb, var(--trend-up) 22%, transparent)';
+export const trendFlatSoft = 'color-mix(in srgb, var(--trend-flat) 22%, transparent)';
+export const trendDownSoft = 'color-mix(in srgb, var(--trend-down) 22%, transparent)';
 
 export function trendColor(kind: TrendKind): string {
   if (kind === 'up') return trendUpColor;

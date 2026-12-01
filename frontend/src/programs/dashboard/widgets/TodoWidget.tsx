@@ -57,11 +57,11 @@ export function TodoWidget() {
           const rowProps = drag.row(item, indexes[index]!);
           return (
             <li key={item.id} {...rowProps} className={cn('flex items-center gap-2.5', rowProps.className)}>
-              <Checkbox
+              <Checkbox variant="tick"
                 checked={false}
                 onCheckedChange={() => void after(() => toggleTodo(item.id))}
                 aria-label={item.text}
-                className="inset-field size-[18px] rounded-[5px] border-white/10 text-white data-[state=checked]:border-white/20 data-[state=checked]:bg-white/10"
+                className="inset-field size-[18px] rounded-[5px]"
               />
               <span className="min-w-0 flex-1 truncate text-sm">{item.text}</span>
               <Button

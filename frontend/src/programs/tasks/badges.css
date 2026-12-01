@@ -181,7 +181,7 @@
     inset 0 -1px 0 color-mix(in srgb, var(--tsk-cmd-fg) 8%, transparent);
 }
 
-:root[data-concept='dawn'] .tsk-command {
+:root[data-scheme='dark'] .tsk-command {
   --tsk-cmd-bg: color-mix(in srgb, var(--c-ground) 85%, var(--c-panel));
   --tsk-cmd-fg: var(--c-ink);
   --tsk-cmd-shade: var(--c-ground);
@@ -830,35 +830,4 @@
   .tsk-grid__chip {
     transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
   }
-}
-
-/* ---- view toggle ---- */
-
-.tsk-seg {
-  display: inline-flex;
-  padding: 2px;
-  border-radius: 8px;
-  border: 1px solid var(--color-border);
-  background: var(--color-card);
-}
-
-.tsk-seg button {
-  height: 28px;
-  padding: 0 12px;
-  border: none;
-  border-radius: 6px;
-  background: none;
-  color: var(--color-muted-foreground);
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.tsk-seg button[aria-pressed='true'] {
-  background: var(--color-foreground);
-  color: var(--color-background);
-}
-
-.tsk-seg button:focus-visible {
-  outline: 2px solid var(--color-ring);
-  outline-offset: 2px;
 }

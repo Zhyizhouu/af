@@ -1,0 +1,24 @@
+.date-toolbar {
+  --dt-h: 44px;
+}
+
+@media (min-width: 768px) {
+  .date-toolbar {
+    --dt-h: 36px;
+  }
+}
+
+.date-toolbar .dt-ctl {
+  height: var(--dt-h);
+  min-height: var(--dt-h);
+  border-radius: var(--c-radius-sm);
+}
+
+.date-toolbar button.dt-ctl {
+  font-size: 13px;
+}
+
+.date-toolbar .dt-square {
+  width: var(--dt-h);
+  padding: 0;
+}

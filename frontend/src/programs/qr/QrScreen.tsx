@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Upload } from 'lucide-react';
 import { cn } from 'cn';
 import { Button } from '../../components/ui/button';
+import { SegmentedControl } from '../../components/SegmentedControl';
 import { QrCode } from './QrCode';
 import { contrastRatio, contrastVerdict, defaults, eccLevels, isEcc, type Ecc } from './qr';
 import './qr.css';
@@ -59,30 +60,15 @@ export function QrScreen() {
             <span className="text-xs uppercase tracking-[0.08em] text-subtle-foreground">
               Correction
             </span>
-            <div
-              role="group"
-              aria-label="Correction level"
-              className="inline-flex w-fit gap-0.5 rounded-[10px] border border-white/[0.07] bg-[#050506] p-[3px] shadow-[inset_0_2px_4px_rgba(0,0,0,0.6)]"
-            >
-              {eccLevels.map((level) => {
-                const active = (logo ? 'H' : ecc) === level;
-                return (
-                  <button
-                    key={level}
-                    type="button"
-                    aria-pressed={active}
-                    disabled={logo !== null}
-                    className={cn(
-                      'h-7 min-w-8 rounded-[7px] px-2.5 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-60',
-                      active ? 'glow-active text-foreground' : 'text-muted-foreground hover:text-foreground',
-                    )}
-                    onClick={() => setEcc(level)}
-                  >
-                    {level}
-                  </button>
-                );
-              })}
-            </div>
+            <SegmentedControl
+              label="Correction level"
+              size="compact"
+              options={eccLevels.map((level) => ({ id: level, label: level }))}
+              value={logo ? 'H' : ecc}
+              disabled={logo !== null}
+              onChange={(id) => isEcc(id) && setEcc(id)}
+              className="w-fit"
+            />
           </div>
 
           <div className="flex flex-wrap items-end gap-5">

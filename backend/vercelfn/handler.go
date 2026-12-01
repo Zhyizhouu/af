@@ -87,7 +87,9 @@ func newGateway() (http.Handler, error) {
 		return nil, err
 	}
 
-	return httpapi.New(cfg, nil, nil, verifier, planner, log).Handler(), nil
+	server := httpapi.New(cfg, nil, nil, verifier, planner, log)
+	httpapi.UseSharedPlanLimit(context.Background(), server, cfg, log)
+	return server.Handler(), nil
 }
 
 // restorePath undoes the rewrite in vercel.json. Vercel sends /v1/<rest> to

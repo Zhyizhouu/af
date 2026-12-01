@@ -9,6 +9,17 @@ import type { TodoWithStep } from '../todo/store';
  *  height, so the two must not drift apart. */
 export const todoMinHeight = 40;
 
+export function NowNotch({ top }: { top: number }) {
+  return (
+    <span
+      aria-hidden="true"
+      data-testid="now-notch"
+      className="pointer-events-none absolute left-0 h-[2px] w-1.5 bg-[var(--c-danger,#fb7185)]"
+      style={{ top: top - 1 }}
+    />
+  );
+}
+
 export const dashed = 'border border-dashed border-white/20';
 
 /**
@@ -16,8 +27,9 @@ export const dashed = 'border border-dashed border-white/20';
  * running during an event (`when` is "during {title}") or, in the compact week,
  * those within one hour. `top` and `edge` (a right edge, as a percent of the
  * day column) place the pill. `todos` is everything the pill counts; `around`
- * is the part of it that is not running during the event but shares its hour
- * (the panel lists those apart, under "Around HH:00").
+ * is the part of it that is not running during the event but near it in time,
+ * its own hour or the next (the panel lists those apart, under one "Around
+ * HH:00" heading per hour).
  */
 export interface Dock {
   id: string;
@@ -50,14 +62,11 @@ export function TickBox({
 }) {
   return (
     <Checkbox
+      variant="tick"
       checked={item.todo.checked}
       onCheckedChange={() => onTick(item.todo.id)}
       aria-label={item.todo.text}
-      className={cn(
-        'inset-field border-white/10 text-white data-[state=checked]:border-white/20 data-[state=checked]:bg-white/10',
-        touch && touchTarget,
-        className,
-      )}
+      className={cn('inset-field', touch && touchTarget, className)}
     />
   );
 }
@@ -84,6 +93,7 @@ export function TodoBlock({
   place,
   past,
   touch,
+  nowTop,
   onTick,
 }: {
   item: TodoWithStep;
@@ -91,16 +101,23 @@ export function TodoBlock({
   place: { left: string; width: string };
   past: boolean;
   touch: boolean;
+  nowTop: number | null;
   onTick: (id: string) => void;
 }) {
+  const holdsNow = nowTop !== null && nowTop >= top && nowTop < top + todoMinHeight;
   return (
     <div
       className={cn(
-        'absolute flex items-center gap-1.5 overflow-hidden rounded-lg px-2 py-1 text-[12px]',
+        'absolute z-[2] flex items-center gap-1.5 rounded-[var(--c-radius-sm,4px)] pl-2.5 pr-2 py-1 text-[12px]',
         dashed,
         past && 'opacity-50',
       )}
-      style={{ top, minHeight: todoMinHeight, ...place }}
+      style={{
+        top,
+        minHeight: todoMinHeight,
+        ...place,
+        backgroundColor: 'var(--c-panel)',
+      }}
       title={item.todo.text}
     >
       <TickBox item={item} onTick={onTick} touch={touch} className="size-[15px] rounded-[4px]" />
@@ -108,6 +125,7 @@ export function TodoBlock({
         <TodoText item={item} />
         <TodoStep item={item} />
       </span>
+      {holdsNow && <NowNotch top={nowTop - top} />}
     </div>
   );
 }
@@ -136,7 +154,7 @@ export function DockPill({
       aria-label={`${dock.todos.length} to-do${dock.todos.length === 1 ? '' : 's'} ${dock.when}`}
       onClick={onToggle}
       className={cn(
-        'raised absolute z-[2] inline-flex min-h-6 items-center gap-1.5 rounded-full border-white/20 px-2 text-[11.5px] font-bold text-muted-foreground',
+        'raised absolute z-[2] inline-flex min-h-6 items-center gap-1.5 rounded-[var(--c-radius-sm,4px)] border-white/20 px-2 text-[11.5px] font-bold text-muted-foreground',
         'before:absolute before:-inset-x-1.5 before:-inset-y-2.5',
         open && 'text-foreground',
       )}
@@ -177,15 +195,19 @@ export function DockPanel({
   onTick: (id: string) => void;
 }) {
   const aroundIds = new Set(dock.around.map((item) => item.todo.id));
-  const hour = dock.around[0]?.todo.time?.slice(0, 2);
+  const aroundHours = [...new Set(dock.around.map((item) => item.todo.time?.slice(0, 2) ?? ''))].sort();
   const sections = [
-    { when: dock.when, items: dock.todos.filter((item) => !aroundIds.has(item.todo.id)) },
-    { when: `around ${hour}:00`, items: dock.around },
+    { key: 'during', when: dock.when, items: dock.todos.filter((item) => !aroundIds.has(item.todo.id)) },
+    ...aroundHours.map((hour) => ({
+      key: `around-${hour}`,
+      when: `around ${hour}:00`,
+      items: dock.around.filter((item) => item.todo.time?.slice(0, 2) === hour),
+    })),
   ].filter((section) => section.items.length > 0);
   return (
     <div id={id} className="border-t border-white/[0.07] bg-white/[0.02] px-4 py-3">
       {sections.map((section) => (
-        <Fragment key={section.items === dock.around ? 'around' : 'during'}>
+        <Fragment key={section.key}>
           <span className="block text-[11px] font-semibold tracking-wide text-muted-foreground uppercase not-first:mt-2">
             {section.when.charAt(0).toUpperCase() + section.when.slice(1)}
           </span>

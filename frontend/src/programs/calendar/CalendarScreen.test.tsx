@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import { readAgenda } from '../../data/agenda';
 import { openScope } from '../../data/db';
 import { todoInstant } from '../../data/overlap';
 import { keyFromDay } from '../habits/time';
 import { addTodo, listTodosForDay, listTodosInRange } from '../todo/store';
+import { MemoryRouter } from 'react-router-dom';
 import { CalendarScreen } from './CalendarScreen';
 import { saveEvent } from './store';
 
@@ -26,6 +28,9 @@ const localToday = () => {
   const now = new Date();
   return keyFromDay(new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())));
 };
+
+const render = (ui: ReactElement, state?: { view: string }) =>
+  rtlRender(<MemoryRouter initialEntries={[{ pathname: '/calendar', state }]}>{ui}</MemoryRouter>);
 
 const today = localToday();
 const eventTitle = 'Proctor UAS';
@@ -248,5 +253,148 @@ describe('CalendarScreen compact week docks', () => {
 
     expect(await screen.findByRole('button', { name: '2 to-dos during Late sync' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /around 11:00/ })).not.toBeInTheDocument();
+  });
+
+  it('lists around to-dos from two hours under one heading each', async () => {
+    window.innerWidth = 375;
+    await saveEvent({ title: 'Late sync', start: todoInstant(today, '10:45'), end: todoInstant(today, '11:15') });
+    await addTodo('During late', today, { time: '10:50' });
+    await addTodo('Early free', today, { time: '10:05' });
+    await addTodo('Next hour', today, { time: '11:20' });
+    render(<CalendarScreen />);
+    fireEvent.click(screen.getByRole('button', { name: 'Week' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: '3 to-dos during Late sync' }));
+
+    expect(screen.getByText('Around 10:00')).toBeInTheDocument();
+    expect(screen.getByText('Around 11:00')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /Early free/ })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /Next hour/ })).toBeInTheDocument();
+  });
+});
+
+describe('CalendarScreen compact week untimed to-dos', () => {
+  it('shows an untimed to-do as its tick only', async () => {
+    await openScope(`test-${Math.random().toString(36).slice(2)}`);
+    window.innerWidth = 375;
+    await addTodo('Untimed one', today);
+    render(<CalendarScreen />);
+    fireEvent.click(screen.getByRole('button', { name: 'Week' }));
+
+    expect(await screen.findByRole('checkbox', { name: 'Untimed one' })).toBeInTheDocument();
+    expect(screen.queryByText('Untimed one')).not.toBeInTheDocument();
+  });
+});
+
+describe('CalendarScreen past events', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('marks an event that has ended and not one still to come', async () => {
+    await saveEvent({ title: 'Later today', start: todoInstant(today, '16:00'), end: todoInstant(today, '18:00') });
+    const now = new Date();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(now.getFullYear(), now.getMonth(), now.getDate(), 14, 0));
+    render(<CalendarScreen />);
+    fireEvent.click(screen.getByRole('button', { name: 'Day' }));
+
+    await screen.findByText('Later today');
+    expect(screen.getByTitle(eventTitle).textContent).toContain('Ended');
+    expect(screen.getByTitle('Later today').textContent).not.toContain('Ended');
+  });
+});
+
+describe('CalendarScreen now-line', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('sits beneath event blocks and only the block holding now gets the notch', async () => {
+    await saveEvent({ title: 'Holds now', start: todoInstant(today, '13:00'), end: todoInstant(today, '15:00') });
+    await saveEvent({ title: 'Later block', start: todoInstant(today, '16:00'), end: todoInstant(today, '18:00') });
+    const now = new Date();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(now.getFullYear(), now.getMonth(), now.getDate(), 14, 0));
+    render(<CalendarScreen />);
+    fireEvent.click(screen.getByRole('button', { name: 'Day' }));
+
+    await screen.findByText('Later block');
+    const line = screen.getByTestId('now-line');
+    const block = screen.getByTitle('Holds now');
+    expect(Number(line.className.match(/z-\[(\d+)\]/)?.[1])).toBeLessThan(
+      Number(block.className.match(/z-\[(\d+)\]/)?.[1]),
+    );
+    expect(screen.getAllByTestId('now-notch')).toHaveLength(1);
+    expect(block.querySelector<HTMLElement>('[data-testid="now-notch"]')?.style.top).toBe('43px');
+    expect(screen.getByTitle('Later block').querySelector('[data-testid="now-notch"]')).toBeNull();
+  });
+
+  it('draws a to-do block above the now-line with a notch while it holds now', async () => {
+    await addTodo('Holds now todo', today, { time: '14:00' });
+    const now = new Date();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(now.getFullYear(), now.getMonth(), now.getDate(), 14, 10));
+    render(<CalendarScreen />);
+    fireEvent.click(screen.getByRole('button', { name: 'Day' }));
+
+    const block = await screen.findByTitle('Holds now todo');
+    const line = screen.getByTestId('now-line');
+    expect(Number(line.className.match(/z-\[(\d+)\]/)?.[1])).toBeLessThan(
+      Number(block.className.match(/z-\[(\d+)\]/)?.[1]),
+    );
+    const notch = block.querySelector<HTMLElement>('[data-testid="now-notch"]');
+    expect(parseFloat(notch?.style.top ?? 'NaN')).toBeCloseTo((10 / 60) * 44 - 1, 1);
+  });
+
+  it('gives a to-do no notch once now is 55 minutes past its time', async () => {
+    await addTodo('Past todo', today, { time: '14:00' });
+    const now = new Date();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(now.getFullYear(), now.getMonth(), now.getDate(), 14, 55));
+    render(<CalendarScreen />);
+    fireEvent.click(screen.getByRole('button', { name: 'Day' }));
+
+    const block = await screen.findByTitle('Past todo');
+    expect(block.querySelector('[data-testid="now-notch"]')).toBeNull();
+  });
+});
+
+describe('CalendarScreen transition hooks', () => {
+  it.each([['Week', 7], ['3 Day', 3], ['Day', 1]])('marks the grid geometry in the %s view', async (name, count) => {
+    const { container } = render(<CalendarScreen />);
+    fireEvent.click(screen.getByRole('button', { name }));
+
+    await waitFor(() => expect(container.querySelector('[data-cal-grid]')).not.toBeNull());
+    expect(container.querySelector('[data-cal-gutter]')).not.toBeNull();
+    expect(container.querySelector('[data-cal-toolbar]')).not.toBeNull();
+    const cols = container.querySelectorAll<HTMLElement>('[data-cal-col]');
+    expect(cols).toHaveLength(count);
+    expect(Array.from(cols).every((c) => /^\d{4}-\d{2}-\d{2}$/.test(c.dataset.calCol!))).toBe(true);
+    const marked = container.querySelectorAll('[data-cal-today]');
+    expect(marked).toHaveLength(1);
+    expect((marked[0] as HTMLElement).dataset.calCol).toBe(today);
+  });
+
+  it('sets data-cal-ready once the data has loaded and the first scroll has run', async () => {
+    const { container } = render(<CalendarScreen />);
+    fireEvent.click(screen.getByRole('button', { name: 'Week' }));
+    await waitFor(() => expect(container.querySelector('[data-cal-grid]')).not.toBeNull());
+    await waitFor(() =>
+      expect(container.querySelector('[data-cal-grid]')?.hasAttribute('data-cal-ready')).toBe(true),
+    );
+  });
+
+  it('opens the week grid on a fresh mount when the transition asks for it', async () => {
+    const { container } = render(<CalendarScreen />, { view: 'week' });
+    await waitFor(() => expect(container.querySelector('[data-cal-grid]')).not.toBeNull());
+    expect(container.querySelectorAll('[data-cal-col]')).toHaveLength(7);
+    expect(container.querySelector('[data-cal-view]')?.getAttribute('data-cal-view')).toBe('week');
+  });
+
+  it('still opens the month view on a plain visit', () => {
+    const { container } = render(<CalendarScreen />);
+    expect(container.querySelector('[data-cal-grid]')).toBeNull();
+    expect(container.querySelector('[data-cal-view]')?.getAttribute('data-cal-view')).toBe('month');
   });
 });

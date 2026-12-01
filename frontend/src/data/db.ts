@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie';
 import { jakartaDayKey } from '../programs/habits/time';
+import { defaultLedgerSettings, type LedgerSettings } from './ledger';
 
 /**
  * Local storage, scoped to whoever is signed in.
@@ -101,6 +102,22 @@ export interface HabitDayRow {
   day: string;
   completed: string[];
   updatedAt: number;
+}
+
+export interface GoalRow {
+  id: string;
+  title: string;
+  kind: 'habit' | 'task' | 'count';
+  habitId: string | null;
+  taskId: string | null;
+  target: number;
+  period: 'week' | 'once';
+  due: number | null;
+  count: number;
+  sortOrder: number;
+  createdAt: number;
+  updatedAt: number;
+  deleted: boolean;
 }
 
 export interface AiConversationRow {
@@ -216,6 +233,7 @@ export interface SettingsRow {
    *  "Displayed Applications" section and `app/programs.ts`'s
    *  `visiblePrograms`. Deliberately unrelated to `dashboard.hidden`. */
   hiddenPrograms: string[];
+  ledger: LedgerSettings;
   updatedAt: number;
 }
 
@@ -252,6 +270,7 @@ export class AfDatabase extends Dexie {
   categories!: EntityTable<CategoryRow, 'id'>;
   habits!: EntityTable<HabitRow, 'id'>;
   habitDays!: EntityTable<HabitDayRow, 'day'>;
+  goals!: EntityTable<GoalRow, 'id'>;
   aiConversations!: EntityTable<AiConversationRow, 'id'>;
   taskProperties!: EntityTable<TaskPropertyRow, 'id'>;
   taskPages!: EntityTable<TaskPageRow, 'id'>;
@@ -297,6 +316,7 @@ export class AfDatabase extends Dexie {
       });
     this.version(6).stores({ syncMarks: 'name' });
     this.version(7).stores({ todoItems: 'id, day, sortOrder, updatedAt, deleted, taskId' });
+    this.version(8).stores({ goals: 'id, sortOrder, updatedAt, deleted' });
   }
 }
 
@@ -308,6 +328,7 @@ export const defaultSettings = (): SettingsRow => ({
   fullWidth: false,
   dashboard: { rows: [], hidden: [] },
   hiddenPrograms: [],
+  ledger: { ...defaultLedgerSettings, rates: { ...defaultLedgerSettings.rates } },
   updatedAt: 0,
 });
 

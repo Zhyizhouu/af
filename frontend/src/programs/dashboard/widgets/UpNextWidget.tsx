@@ -1,21 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
-import { useSession } from '../../../app/session';
 import { clock, dayStamp } from '../../../data/format';
-import { entryColour, listCategories, type EventCategory } from '../../calendar/categories';
+import { entryColour } from '../../calendar/categories';
 import { useAgenda } from '../AgendaContext';
+import { useCategories } from './useCategories';
 
 export function UpNextWidget() {
-  const { revision } = useSession();
   const entries = useAgenda();
-  const [categories, setCategories] = useState<EventCategory[]>([]);
-
-  const reload = useCallback(async () => {
-    setCategories(await listCategories());
-  }, []);
-
-  useEffect(() => {
-    void reload();
-  }, [reload, revision]);
+  const categories = useCategories();
 
   const now = new Date();
   // Forward-looking, so a session marked finished drops out even if its time
@@ -36,17 +26,14 @@ export function UpNextWidget() {
         <p className="text-[13px] text-muted-foreground">Nothing ahead.</p>
       ) : (
         <ul className="m-0 flex list-none flex-col gap-2 p-0">
-          {upNext.map((entry, index) => (
+          {upNext.map((entry) => (
             <li key={entry.id} className="flex min-w-0 items-center gap-3">
               <span className="w-[92px] shrink-0 text-xs text-muted-foreground [font-variant-numeric:tabular-nums]">
                 {entry.allDay ? 'all day' : `${dayStamp.format(entry.start)} ${clock.format(entry.start)}`}
               </span>
               <span
                 className="h-7 w-1 shrink-0 rounded-sm"
-                style={{
-                  background: entryColour(entry, categories),
-                  boxShadow: index === 0 ? `0 0 10px ${entryColour(entry, categories)}` : undefined,
-                }}
+                style={{ background: entryColour(entry, categories) }}
               />
               <span className="min-w-0 flex-1 truncate text-sm">{entry.title}</span>
             </li>

@@ -193,3 +193,74 @@ html {
   background-clip: text;
   color: transparent;
 }
+
+/* The "AF" stamp look, shared by the .af-stamp badge and the checked completion tick,
+   so every concept inherits stamped ticks. Colours and blend come from the theme. */
+.af-stamp,
+[data-slot='checkbox'][data-variant='tick'][data-state='checked']::before {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+  color: var(--c-accent, currentColor);
+  font: 800 11px/1 var(--c-font, inherit);
+  letter-spacing: 0.02em;
+  mix-blend-mode: var(--c-stamp-blend, normal);
+  pointer-events: none;
+  user-select: none;
+}
+
+.af-stamp {
+  display: inline-grid;
+  min-width: 30px;
+  height: 20px;
+  padding: 0 4px;
+  transform: rotate(-7deg);
+}
+
+:root:root [data-slot='checkbox'][data-variant='tick'] {
+  position: relative;
+  overflow: visible;
+  background: transparent;
+  border: 1px dashed var(--c-line-strong, currentColor);
+}
+
+:root:root [data-slot='checkbox'][data-variant='tick'][data-state='checked'] {
+  background: transparent;
+  border-color: transparent;
+  color: var(--c-accent, currentColor);
+}
+
+[data-slot='checkbox'][data-variant='tick'][data-state='checked'] [data-slot='checkbox-indicator'] svg {
+  display: none;
+}
+
+[data-slot='checkbox'][data-variant='tick'][data-state='checked']::before {
+  content: 'AF';
+  content: 'AF' / '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(100% + 8px);
+  height: calc(100% + 4px);
+  transform: translate(-50%, -50%) rotate(-7deg);
+  animation: af-stamp-in 200ms var(--c-ease, ease-out) both;
+}
+
+@keyframes af-stamp-in {
+  from {
+    transform: translate(-50%, -50%) rotate(-14deg) scale(1.5);
+    opacity: 0;
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(-7deg) scale(1);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot='checkbox'][data-variant='tick'][data-state='checked']::before {
+    animation: none;
+  }
+}

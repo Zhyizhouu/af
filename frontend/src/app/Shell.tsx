@@ -17,9 +17,13 @@ import { SplitView } from './SplitView';
 import { renderProgram } from './registry';
 import { useSession, type SyncStatus } from './session';
 import { Intro } from './Intro';
+import { SheetLiftOverlay } from './transition/SheetLiftOverlay';
+import { ATTR } from './transition/attrs';
+import { hasDashboardBackListener, requestDashboardBack } from './transition/bridge';
 import { ProfileScreen } from '../programs/profile/ProfileScreen';
 import { Monogram } from '../components/brand/Monogram';
 import { AIMark } from '../components/brand/AIMark';
+import { prefersReducedMotion } from '../lib/motion';
 import {
   Sidebar,
   SidebarContent,
@@ -159,15 +163,7 @@ export function Shell() {
 
   const [showIntro, setShowIntro] = useState(false);
   const [introDocked, setIntroDocked] = useState(false);
-  const [reducedMotion] = useState(() => {
-    try {
-      return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-        ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
-        : false;
-    } catch {
-      return false;
-    }
-  });
+  const [reducedMotion] = useState(prefersReducedMotion);
 
   useEffect(() => {
     if (primary.slug !== 'dashboard') return;
@@ -195,7 +191,7 @@ export function Shell() {
           <div className="relative flex h-full min-h-0 w-full flex-col">
             <SidebarHeader>
               <div className="flex items-center gap-2.5 px-2 py-1">
-                <span data-shell-dock className="inline-flex shrink-0">
+                <span {...{ [ATTR.dock]: '' }} className="inline-flex shrink-0">
                   <Monogram size={32} />
                 </span>
                 <span className="truncate text-[16px] font-semibold tracking-[-0.01em] text-foreground group-data-[collapsible=icon]:hidden">
@@ -226,7 +222,22 @@ export function Shell() {
                                 : 'text-muted-foreground hover:bg-white/[0.04] hover:text-foreground',
                             )}
                           >
-                            <NavLink to={{ pathname: `/${program.slug}`, search: params.toString() }}>
+                            <NavLink
+                              to={{ pathname: `/${program.slug}`, search: params.toString() }}
+                              onClick={(e) => {
+                                const plain =
+                                  e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+                                if (
+                                  plain &&
+                                  program.slug === 'dashboard' &&
+                                  location.pathname === '/calendar' &&
+                                  hasDashboardBackListener()
+                                ) {
+                                  e.preventDefault();
+                                  requestDashboardBack();
+                                }
+                              }}
+                            >
                               <ProgramIcon slug={program.slug} />
                               <span>{program.name}</span>
                             </NavLink>
@@ -286,6 +297,7 @@ export function Shell() {
 
       <SidebarInset className="min-h-0 overflow-hidden bg-black">
         <div
+          {...{ [ATTR.content]: '' }}
           className={cn(
             'flex h-full min-h-0 w-full flex-col',
             showIntro && !introDocked ? 'opacity-0' : 'opacity-100',
@@ -296,7 +308,7 @@ export function Shell() {
               : 'transition-[opacity,translate,scale] duration-700 ease-[cubic-bezier(0.16,1,0.3,1)]',
           )}
         >
-          <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b border-white/[0.06] bg-black/60 px-4 backdrop-blur sm:px-6">
+          <header {...{ [ATTR.header]: '' }} className="flex h-16 shrink-0 items-center justify-between gap-4 border-b border-white/[0.06] bg-black/60 px-4 backdrop-blur sm:px-6">
             <div className="flex min-w-0 items-center gap-3">
               <SidebarTrigger className="raised size-9 rounded-md" aria-label="Toggle navigation" />
               <h1 className="truncate text-[18px] font-semibold tracking-[-0.02em] text-foreground">
@@ -335,7 +347,7 @@ export function Shell() {
 
           {showProfile && <ProfileScreen onClose={() => setShowProfile(false)} />}
 
-          <main className="min-h-0 flex-1">
+          <main {...{ [ATTR.main]: '' }} tabIndex={-1} className="min-h-0 flex-1 outline-none">
             <SplitView
               primary={renderProgram(primary, { paneWidth: secondary ? 'split' : 'full' })}
               secondary={secondary ? renderProgram(secondary, { paneWidth: 'split' }) : null}
@@ -354,6 +366,8 @@ export function Shell() {
           )}
         </div>
       </SidebarInset>
+
+      <SheetLiftOverlay />
 
       {showIntro && (
         <Intro onDock={() => setIntroDocked(true)} onDone={() => setShowIntro(false)} />

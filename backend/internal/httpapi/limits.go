@@ -40,7 +40,19 @@ func newRateLimiter(perWindow int) *rateLimiter {
 	}
 }
 
-func (l *rateLimiter) allow(uid string) bool {
+// refill returns the tokens a bucket holds at now: it gains capacity per
+// rateWindow since last, capped at capacity.
+func refill(tokens float64, last, now time.Time, capacity float64) float64 {
+	return min(capacity, tokens+now.Sub(last).Seconds()*capacity/rateWindow.Seconds())
+}
+
+// PlanLimiter decides whether uid may start another plan request. Allow
+// returns true when the request fits the limit.
+type PlanLimiter interface {
+	Allow(ctx context.Context, uid string) bool
+}
+
+func (l *rateLimiter) Allow(_ context.Context, uid string) bool {
 	if l.capacity <= 0 {
 		return true
 	}
@@ -63,7 +75,7 @@ func (l *rateLimiter) allow(uid string) bool {
 		b = &tokenBucket{tokens: l.capacity, last: now}
 		l.buckets[uid] = b
 	}
-	b.tokens = min(l.capacity, b.tokens+now.Sub(b.last).Seconds()*l.capacity/rateWindow.Seconds())
+	b.tokens = refill(b.tokens, b.last, now, l.capacity)
 	b.last = now
 
 	if b.tokens < 1 {

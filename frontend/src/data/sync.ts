@@ -11,6 +11,7 @@ import {
 } from 'firebase/firestore';
 import type { Table } from 'dexie';
 import { firestore } from './firebase';
+import { readLedgerSettings } from './ledger';
 import { normalizeTime } from './todoTime';
 import { readDashboardLayout } from '../programs/dashboard/layout';
 import { jakartaDayKey } from '../programs/habits/time';
@@ -21,6 +22,7 @@ import {
   type CalendarEventRow,
   type CategoryRow,
   type ChecklistItemRow,
+  type GoalRow,
   type HabitDayRow,
   type HabitRow,
   type ProctorSessionRow,
@@ -325,6 +327,45 @@ const habitFromDocument = (id: string, data: DocumentData): HabitRow => ({
   deleted: Boolean(data.deleted),
 });
 
+const intIn = (value: unknown, min: number, max: number, fallback: number): number => {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= min && n <= max ? n : fallback;
+};
+
+const idOrNull = (value: unknown): string | null =>
+  typeof value === 'string' && value.trim() ? value.trim() : null;
+
+const goalToDocument = (row: GoalRow): DocumentData => ({
+  title: row.title,
+  kind: row.kind,
+  habitId: row.habitId,
+  taskId: row.taskId,
+  target: row.target,
+  period: row.period,
+  due: row.due === null ? null : stamp(row.due),
+  count: row.count,
+  sortOrder: row.sortOrder,
+  createdAt: stamp(row.createdAt),
+  updatedAt: stamp(row.updatedAt),
+  deleted: row.deleted,
+});
+
+const goalFromDocument = (id: string, data: DocumentData): GoalRow => ({
+  id,
+  title: (typeof data.title === 'string' ? data.title.trim() : '').slice(0, 120) || 'Untitled',
+  kind: data.kind === 'habit' || data.kind === 'task' ? data.kind : 'count',
+  habitId: idOrNull(data.habitId),
+  taskId: idOrNull(data.taskId),
+  target: intIn(data.target, 1, 1000, 1),
+  period: data.period === 'once' ? 'once' : 'week',
+  due: millis(data.due) || null,
+  count: intIn(data.count, 0, 100000, 0),
+  sortOrder: Number(data.sortOrder ?? 0) || 0,
+  createdAt: millis(data.createdAt),
+  updatedAt: millis(data.updatedAt),
+  deleted: Boolean(data.deleted),
+});
+
 const taskPropertyTypes: readonly TaskPropertyType[] =
   ['text', 'number', 'select', 'multiSelect', 'status', 'date', 'checkbox', 'url'];
 
@@ -397,6 +438,7 @@ const settingsToDocument = (row: SettingsRow): DocumentData => ({
   fullWidth: row.fullWidth,
   dashboard: row.dashboard,
   hiddenPrograms: row.hiddenPrograms,
+  ledger: readLedgerSettings(row.ledger),
   updatedAt: stamp(row.updatedAt),
 });
 
@@ -409,6 +451,7 @@ const settingsFromDocument = (id: string, data: DocumentData): SettingsRow => ({
   // build from before this migrates on read rather than being dropped.
   dashboard: readDashboardLayout(data.dashboard ?? data.dashboardWidgets),
   hiddenPrograms: Array.isArray(data.hiddenPrograms) ? (data.hiddenPrograms as unknown[]).map(String) : [],
+  ledger: readLedgerSettings(data.ledger),
   updatedAt: millis(data.updatedAt),
 });
 
@@ -500,6 +543,9 @@ export async function syncAll(uid: string): Promise<void> {
     syncCollection(database, uid, 'habits', database.habits, habitToDocument, habitFromDocument),
   );
   await run('habitDays', () => syncHabitDays(database, uid));
+  await run('goals', () =>
+    syncCollection(database, uid, 'goals', database.goals, goalToDocument, goalFromDocument),
+  );
   await run('taskProperties', () =>
     syncCollection(database, uid, 'taskProperties', database.taskProperties, taskPropertyToDocument, taskPropertyFromDocument),
   );

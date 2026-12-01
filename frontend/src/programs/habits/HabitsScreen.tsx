@@ -3,6 +3,7 @@ import { cn } from 'cn';
 import { Pencil, Plus } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Checkbox } from '../../components/ui/checkbox';
+import { SegmentedControl } from '../../components/SegmentedControl';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../components/ui/dialog';
 import { Input } from '../../components/ui/input';
 import { useSession } from '../../app/session';
@@ -30,6 +31,8 @@ const rangeShort: Record<Range, string> = {
   threeDay: '3D',
   day: 'D',
 };
+
+const rangeOptions = ranges.map((id) => ({ id, label: rangeShort[id] }));
 
 /**
  * reAFresh · Habits.
@@ -123,6 +126,7 @@ export function HabitsScreen() {
                     style={{ background: toneColor(habit.toneIndex) }}
                   />
                   <Checkbox
+                    variant="tick"
                     checked={ticked}
                     onCheckedChange={() => void after(() => toggleHabit(habit.id, today))}
                     aria-label={`${ticked ? 'Untick' : 'Tick'} ${habit.name}`}
@@ -159,22 +163,12 @@ export function HabitsScreen() {
               </span>
             )}
           </div>
-          <span role="group" aria-label="Range" className="inline-flex gap-0.5 rounded-[10px] border border-white/[0.07] bg-[#050506] p-[3px] shadow-[inset_0_2px_4px_rgba(0,0,0,0.6)]">
-            {ranges.map((option) => (
-              <button
-                key={option}
-                type="button"
-                aria-pressed={range === option}
-                className={cn(
-                  'h-7 rounded-[7px] px-2.5 text-xs font-medium transition-colors',
-                  range === option ? 'glow-active text-foreground' : 'text-muted-foreground hover:text-foreground',
-                )}
-                onClick={() => setRange(option)}
-              >
-                {rangeShort[option]}
-              </button>
-            ))}
-          </span>
+          <SegmentedControl
+            label="Range"
+            options={rangeOptions}
+            value={range}
+            onChange={(id) => setRange(ranges.find((r) => r === id) ?? range)}
+          />
         </div>
 
         {habits.length === 0 ? (

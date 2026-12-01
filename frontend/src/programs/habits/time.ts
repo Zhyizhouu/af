@@ -21,6 +21,10 @@ export const jakartaOffsetMs = 7 * 60 * 60 * 1000;
 export const jakartaNow = (now: Date = new Date()): Date =>
   new Date(now.getTime() + jakartaOffsetMs);
 
+export const weekdayShort: readonly string[] = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/** The same names Monday first, for week grids. */
+export const weekdayShortMonFirst: readonly string[] = [...weekdayShort.slice(1), weekdayShort[0] as string];
+
 const pad = (n: number) => String(n).padStart(2, '0');
 
 /**
@@ -50,6 +54,11 @@ export function addDaysToKey(key: string, days: number): string {
   const day = dayFromKey(key);
   day.setUTCDate(day.getUTCDate() + days);
   return keyFromDay(day);
+}
+
+/** The Monday of the week containing a day key. */
+export function weekStartKey(dayKey: string): string {
+  return addDaysToKey(dayKey, -((dayFromKey(dayKey).getUTCDay() + 6) % 7));
 }
 
 export function jakartaClock(ms: number): string {

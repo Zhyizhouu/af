@@ -44,7 +44,7 @@ type Server struct {
 	planner  Planner
 	log      *slog.Logger
 
-	planLimit *rateLimiter
+	planLimit PlanLimiter
 	openJobs  *openJobs
 }
 
@@ -67,6 +67,12 @@ func New(
 		planLimit: newRateLimiter(cfg.PlanRatePer10Min),
 		openJobs:  newOpenJobs(convert.ExecutionBudget(cfg.ResultTTL)),
 	}
+}
+
+// SetPlanLimiter replaces the default per-instance plan limiter, for example
+// with one shared through Firestore.
+func (s *Server) SetPlanLimiter(l PlanLimiter) {
+	s.planLimit = l
 }
 
 func (s *Server) Handler() http.Handler {

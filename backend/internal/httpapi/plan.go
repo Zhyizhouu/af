@@ -35,7 +35,7 @@ func (s *Server) handlePlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !s.planLimit.allow(uid) {
+	if !s.planLimit.Allow(r.Context(), uid) {
 		w.Header().Set("Retry-After", "60")
 		writeError(w, http.StatusTooManyRequests,
 			"You are asking too quickly. Wait a few minutes and try again.")

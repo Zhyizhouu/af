@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { KeyRound, Mail } from 'lucide-react';
-import { cn } from 'cn';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
@@ -11,14 +10,22 @@ import { useSession } from '../../app/session';
 import { programs } from '../../app/programs';
 import { auth, authErrorMessage, type User } from '../../data/firebase';
 import type { SettingsRow } from '../../data/db';
+import {
+  PROCTOR_MINUTES_MAX,
+  PROCTOR_MINUTES_MIN,
+  isCurrencyCode,
+  readLedgerSettings,
+  type LedgerRate,
+} from '../../data/ledger';
 import { changeEmail, changePassword, hasPasswordProvider, providerLabel } from './store';
 
-type Tab = 'credentials' | 'font' | 'apps';
+type Tab = 'credentials' | 'font' | 'apps' | 'ledger';
 
 const tabs: { id: Tab; label: string }[] = [
   { id: 'credentials', label: 'Credentials' },
   { id: 'font', label: 'Font Settings' },
   { id: 'apps', label: 'Displayed Applications' },
+  { id: 'ledger', label: 'Ledger' },
 ];
 
 /**
@@ -38,12 +45,12 @@ export function ProfileScreen({ onClose }: { onClose: () => void }) {
         </DialogHeader>
 
         <Tabs value={tab} onValueChange={(value) => setTab(value as Tab)}>
-          <TabsList className="h-auto w-full justify-start gap-0.5 rounded-[10px] border border-white/[0.07] bg-[#050506] p-[3px] shadow-[inset_0_2px_4px_rgba(0,0,0,0.6)]">
+          <TabsList className="seg h-auto w-full justify-start rounded-[var(--c-radius-sm)] border p-0">
             {tabs.map((option) => (
               <TabsTrigger
                 key={option.id}
                 value={option.id}
-                className="h-auto min-h-8 flex-1 whitespace-normal rounded-[7px] border-0 bg-transparent px-1.5 py-1.5 text-center text-[11px] font-medium leading-tight text-muted-foreground shadow-none after:hidden data-[state=active]:glow-active data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none dark:data-[state=active]:bg-transparent sm:px-3 sm:text-sm"
+                className="seg__item h-auto min-h-8 flex-1 whitespace-normal rounded-none border-0 px-1.5 py-1.5 text-center text-[11px] leading-tight shadow-none after:hidden focus-visible:ring-0 sm:px-3 sm:text-sm"
               >
                 {option.label}
               </TabsTrigger>
@@ -58,6 +65,9 @@ export function ProfileScreen({ onClose }: { onClose: () => void }) {
           </TabsContent>
           <TabsContent value="apps" className="mt-4">
             <DisplayedAppsPanel settings={settings} onChange={updateSettings} />
+          </TabsContent>
+          <TabsContent value="ledger" className="mt-4">
+            <LedgerPanel />
           </TabsContent>
         </Tabs>
       </DialogContent>
@@ -214,8 +224,8 @@ const fontOptions: { value: SettingsRow['font']; label: string; family: string }
 
 const themeOptions: { value: SettingsRow['theme']; label: string }[] = [
   { value: 'system', label: 'System' },
-  { value: 'light', label: 'Console' },
-  { value: 'dark', label: 'Dawn' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
 ];
 
 const widthOptions: { value: boolean; label: string }[] = [
@@ -234,7 +244,7 @@ function FontSettingsPanel({
     <div className="flex flex-col gap-5">
       <div>
         <span className="mb-2 block text-[12px] uppercase tracking-[0.08em] text-subtle-foreground">Font</span>
-        <div role="radiogroup" aria-label="Font" className="grid grid-cols-3 gap-2">
+        <div role="radiogroup" aria-label="Font" className="seg h-auto w-full">
           {fontOptions.map((option) => {
             const active = settings.font === option.value;
             return (
@@ -243,10 +253,8 @@ function FontSettingsPanel({
                 type="button"
                 role="radio"
                 aria-checked={active}
-                className={cn(
-                  'raised flex flex-col items-center gap-2 rounded-2xl px-3 py-4 text-foreground transition-colors',
-                  active && 'glow-active',
-                )}
+                data-state={active ? 'active' : 'inactive'}
+                className="seg__item flex flex-1 flex-col items-center gap-2 py-4"
                 onClick={() => void onChange({ font: option.value })}
               >
                 <span className="text-2xl" style={{ fontFamily: option.family }}>
@@ -261,7 +269,7 @@ function FontSettingsPanel({
 
       <div>
         <span className="mb-2 block text-[12px] uppercase tracking-[0.08em] text-subtle-foreground">Theme</span>
-        <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-2">
+        <div role="radiogroup" aria-label="Theme" className="seg h-auto w-full">
           {themeOptions.map((option) => {
             const active = settings.theme === option.value;
             return (
@@ -270,10 +278,8 @@ function FontSettingsPanel({
                 type="button"
                 role="radio"
                 aria-checked={active}
-                className={cn(
-                  'raised rounded-2xl px-3 py-2.5 text-[13px] font-medium text-foreground transition-colors',
-                  active && 'glow-active',
-                )}
+                data-state={active ? 'active' : 'inactive'}
+                className="seg__item flex-1 py-2.5"
                 onClick={() => void onChange({ theme: option.value })}
               >
                 {option.label}
@@ -285,7 +291,7 @@ function FontSettingsPanel({
 
       <div>
         <span className="mb-2 block text-[12px] uppercase tracking-[0.08em] text-subtle-foreground">Page width</span>
-        <div role="radiogroup" aria-label="Page width" className="grid grid-cols-2 gap-2">
+        <div role="radiogroup" aria-label="Page width" className="seg h-auto w-full">
           {widthOptions.map((option) => {
             const active = settings.fullWidth === option.value;
             return (
@@ -294,10 +300,8 @@ function FontSettingsPanel({
                 type="button"
                 role="radio"
                 aria-checked={active}
-                className={cn(
-                  'raised rounded-2xl px-3 py-2.5 text-[13px] font-medium text-foreground transition-colors',
-                  active && 'glow-active',
-                )}
+                data-state={active ? 'active' : 'inactive'}
+                className="seg__item flex-1 py-2.5"
                 onClick={() => void onChange({ fullWidth: option.value })}
               >
                 {option.label}
@@ -355,6 +359,164 @@ function DisplayedAppsPanel({
           );
         })}
       </ul>
+    </div>
+  );
+}
+
+interface RateForm {
+  none: boolean;
+  amount: string;
+  per: LedgerRate['per'];
+}
+
+const rateForm = (rate: LedgerRate | null): RateForm =>
+  rate ? { none: false, amount: String(rate.amount), per: rate.per } : { none: true, amount: '', per: 'session' };
+
+function LedgerPanel() {
+  const { settings, updateSettings } = useSession();
+  const [minutes, setMinutesRaw] = useState(String(settings.ledger.proctorMinutes));
+  const [currency, setCurrencyRaw] = useState(settings.ledger.currency);
+  const [proctor, setProctorRaw] = useState(() => rateForm(settings.ledger.rates.proctor));
+  const [ta, setTaRaw] = useState(() => rateForm(settings.ledger.rates.ta));
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saved, setSaved] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  const edited = <T,>(set: (next: T) => void) => (next: T) => {
+    setSaved(false);
+    setFailed(false);
+    set(next);
+  };
+  const setMinutes = edited(setMinutesRaw);
+  const setCurrency = edited(setCurrencyRaw);
+  const setProctor = edited(setProctorRaw);
+  const setTa = edited(setTaRaw);
+
+  const save = async () => {
+    const found: Record<string, string> = {};
+    const length = Number(minutes);
+    if (minutes.trim() === '' || !Number.isInteger(length) || length < PROCTOR_MINUTES_MIN || length > PROCTOR_MINUTES_MAX) {
+      found.minutes = `Enter whole minutes from ${PROCTOR_MINUTES_MIN} to ${PROCTOR_MINUTES_MAX}.`;
+    }
+    const code = currency.trim().toUpperCase();
+    if (!isCurrencyCode(code)) found.currency = 'Enter a 3-letter currency code.';
+    const rateOf = (key: 'proctor' | 'ta', form: RateForm): LedgerRate | null => {
+      if (form.none) return null;
+      const amount = Number(form.amount);
+      if (form.amount.trim() === '' || !Number.isFinite(amount) || amount < 0) {
+        found[key] = 'Enter an amount of 0 or more.';
+        return null;
+      }
+      return { amount, per: form.per };
+    };
+    const proctorRate = rateOf('proctor', proctor);
+    const taRate = rateOf('ta', ta);
+    setErrors(found);
+    setSaved(false);
+    setFailed(false);
+    if (Object.keys(found).length > 0) return;
+    try {
+      await updateSettings({
+        ledger: readLedgerSettings({
+          proctorMinutes: length,
+          currency: code,
+          rates: { proctor: proctorRate, ta: taRate },
+        }),
+      });
+      setSaved(true);
+    } catch {
+      setFailed(true);
+    }
+  };
+
+  const rateRow = (
+    key: 'proctor' | 'ta',
+    label: string,
+    form: RateForm,
+    set: (next: RateForm) => void,
+  ) => (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={`prf-ledger-${key}`}>{label}</Label>
+      <div className="flex gap-2">
+        <Input
+          id={`prf-ledger-${key}`}
+          type="number"
+          min={0}
+          step="any"
+          className="rounded-[10px]"
+          disabled={form.none}
+          value={form.amount}
+          onChange={(event) => set({ ...form, amount: event.target.value })}
+        />
+        <select
+          aria-label={`${label} basis`}
+          className="h-9 rounded-[10px] border border-[var(--c-line-strong)] bg-transparent px-2 text-[14px] text-foreground"
+          value={form.none ? 'none' : form.per}
+          onChange={(event) =>
+            event.target.value === 'none'
+              ? set({ ...form, none: true })
+              : set({ none: false, amount: form.amount, per: event.target.value as LedgerRate['per'] })
+          }
+        >
+          <option value="session">per session</option>
+          <option value="hour">per hour</option>
+          <option value="none">No rate</option>
+        </select>
+      </div>
+      {errors[key] && (
+        <p role="alert" className="text-[12px] text-destructive">
+          {errors[key]}
+        </p>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="flex flex-col gap-5">
+      <p className="text-[13px] text-muted-foreground">
+        Hours come from proctor sessions and Teaching events. Rates turn them into a pay estimate on the Desk.
+      </p>
+      <div className="grid grid-cols-2 gap-4">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="prf-ledger-minutes">Proctor session length</Label>
+          <Input
+            id="prf-ledger-minutes"
+            type="number"
+            min={PROCTOR_MINUTES_MIN}
+            max={PROCTOR_MINUTES_MAX}
+            className="rounded-[10px]"
+            value={minutes}
+            onChange={(event) => setMinutes(event.target.value)}
+          />
+          {errors.minutes && (
+            <p role="alert" className="text-[12px] text-destructive">
+              {errors.minutes}
+            </p>
+          )}
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="prf-ledger-currency">Currency</Label>
+          <Input
+            id="prf-ledger-currency"
+            maxLength={3}
+            className="rounded-[10px] uppercase"
+            value={currency}
+            onChange={(event) => setCurrency(event.target.value.toUpperCase())}
+          />
+          {errors.currency && (
+            <p role="alert" className="text-[12px] text-destructive">
+              {errors.currency}
+            </p>
+          )}
+        </div>
+      </div>
+      {rateRow('proctor', 'Proctor rate', proctor, setProctor)}
+      {rateRow('ta', 'TA rate', ta, setTa)}
+      <div className="flex items-center gap-3">
+        <Button onClick={() => void save()}>Save</Button>
+        <span role="status" className="text-[13px] text-muted-foreground">{saved ? 'Saved.' : ''}</span>
+        {failed && <span role="alert" className="text-[13px] text-destructive">That did not save. Try again.</span>}
+      </div>
     </div>
   );
 }

@@ -1,38 +1,16 @@
 import './base.css';
-import './console.css';
-import './dawn.css';
+import './sage.css';
 
 export interface Concept {
   readonly id: string;
   readonly name: string;
-  readonly fonts: string;
+  readonly scheme: 'light' | 'dark';
 }
 
 export const concepts: readonly Concept[] = [
-  { id: 'console', name: 'Console', fonts: 'family=Hanken+Grotesk:wght@400;500;600;700' },
-  { id: 'dawn', name: 'Dawn', fonts: 'family=Saira:wght@300..700&family=Saira+Stencil+One' },
+  { id: 'sage', name: 'Sage', scheme: 'light' },
+  { id: 'sage-dark', name: 'Sage (dark)', scheme: 'dark' },
 ];
-
-const loadedFonts = new Set<string>();
-let phaseClockStarted = false;
-
-function phaseFor(hour: number): string {
-  if (hour >= 20 || hour < 5) return 'night';
-  if (hour < 7) return 'first-light';
-  if (hour < 10) return 'dawn';
-  return 'day';
-}
-
-function startPhaseClock(root: HTMLElement) {
-  if (phaseClockStarted) return;
-  phaseClockStarted = true;
-
-  const syncPhase = () => {
-    root.dataset.phase = phaseFor(new Date().getHours());
-  };
-  syncPhase();
-  window.setInterval(syncPhase, 60_000);
-}
 
 export function setConcept(id: string | null) {
   if (typeof window === 'undefined') return;
@@ -40,6 +18,7 @@ export function setConcept(id: string | null) {
 
   if (id === null) {
     delete root.dataset.concept;
+    delete root.dataset.scheme;
     return;
   }
 
@@ -47,16 +26,7 @@ export function setConcept(id: string | null) {
   if (!concept) return;
 
   root.dataset.concept = concept.id;
-
-  if (!loadedFonts.has(concept.id)) {
-    loadedFonts.add(concept.id);
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = `https://fonts.googleapis.com/css2?${concept.fonts}&display=swap`;
-    document.head.appendChild(link);
-  }
-
-  startPhaseClock(root);
+  root.dataset.scheme = concept.scheme;
 }
 
 let systemQuery: MediaQueryList | null = null;
@@ -69,10 +39,10 @@ export function applyThemeConcept(theme: 'system' | 'light' | 'dark') {
   const hasMatchMedia = typeof window.matchMedia === 'function';
 
   const resolve = () => {
-    if (theme === 'light') return 'console';
-    if (theme === 'dark') return 'dawn';
-    if (!hasMatchMedia) return 'console';
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dawn' : 'console';
+    if (theme === 'light') return 'sage';
+    if (theme === 'dark') return 'sage-dark';
+    if (!hasMatchMedia) return 'sage';
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'sage-dark' : 'sage';
   };
 
   setConcept(resolve());

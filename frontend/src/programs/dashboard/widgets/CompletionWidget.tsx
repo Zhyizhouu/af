@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { cn } from 'cn';
+import { SegmentedControl } from '../../../components/SegmentedControl';
 import { useSession } from '../../../app/session';
 import { completionOver, listHabits, type Completion, type Range } from '../../habits/store';
 import { dayFromKey } from '../../habits/time';
@@ -14,7 +14,6 @@ const leftGutter = 44;
 const rightPad = 16;
 const gridFractions = [1, 0.75, 0.5, 0.25, 0];
 const gridLabels = ['100%', '75%', '50%', '25%', '0%'];
-const strokeColors: Record<TrendKind, string> = { up: '#34d399', flat: '#fafafa', down: '#fb7185' };
 
 function rangeOf(chartRange: ChartRange): Range {
   return chartRange === 'week' ? 'week' : 'month';
@@ -54,40 +53,10 @@ function labelFor(chartRange: ChartRange, completion: Completion, isLast: boolea
   return chartRange === 'week' ? weekdayFormat.format(date) : monthDayFormat.format(date);
 }
 
-function SegmentedControl({
-  range,
-  onChange,
-}: {
-  range: ChartRange;
-  onChange: (range: ChartRange) => void;
-}) {
-  const activeClass =
-    'bg-[linear-gradient(180deg,#2a2a2e,#1b1b1e)] text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_0_14px_rgba(255,255,255,0.14)]';
-  const inactiveClass = 'bg-transparent text-muted-foreground shadow-none';
-
-  return (
-    <div
-      role="group"
-      aria-label="Range"
-      className="inline-flex shrink-0 gap-[2px] rounded-[10px] border border-white/[0.07] bg-[#050506] p-[3px] shadow-[inset_0_2px_4px_rgba(0,0,0,0.6)]"
-    >
-      {(['week', 'month'] as const).map((value) => (
-        <button
-          key={value}
-          type="button"
-          aria-pressed={range === value}
-          onClick={() => onChange(value)}
-          className={cn(
-            'h-7 rounded-[7px] px-3 text-xs font-medium',
-            range === value ? activeClass : inactiveClass,
-          )}
-        >
-          {value === 'week' ? '7 days' : '30 days'}
-        </button>
-      ))}
-    </div>
-  );
-}
+const rangeOptions: { id: ChartRange; label: string }[] = [
+  { id: 'week', label: '7 days' },
+  { id: 'month', label: '30 days' },
+];
 
 function TrendChip({ kind, label }: { kind: TrendKind; label: string }) {
   const color = trendColor(kind);
@@ -140,7 +109,6 @@ export function CompletionWidget() {
   const avgPct = n === 0 ? 0 : Math.round((fractions.reduce((sum, value) => sum + value, 0) / n) * 100);
   const label = trendLabel(trend.kind, trend.deltaPts, days, avgPct);
   const color = trendColor(trend.kind);
-  const soft = trendSoftColor(trend.kind);
 
   const chartWidth = width || 300;
   const height = chartWidth < 420 ? 160 : 220;
@@ -164,19 +132,20 @@ export function CompletionWidget() {
 
   return (
     <div className="relative flex h-full flex-col gap-3.5">
-      {hasHabits && (
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -top-20 -right-16 h-[260px] w-[360px]"
-          style={{ background: `radial-gradient(closest-side, ${soft}, rgba(0,0,0,0))` }}
-        />
-      )}
       <div className="relative flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <h2 className="text-[15px] font-semibold">Habit completion</h2>
           {hasHabits && <TrendChip kind={trend.kind} label={label} />}
         </div>
-        {hasHabits && <SegmentedControl range={chartRange} onChange={setChartRange} />}
+        {hasHabits && (
+          <SegmentedControl
+            label="Range"
+            options={rangeOptions}
+            value={chartRange}
+            onChange={setChartRange}
+            className="shrink-0"
+          />
+        )}
       </div>
 
       {hasHabits ? (
@@ -204,7 +173,7 @@ export function CompletionWidget() {
                   y2="0"
                 >
                   {kinds.map((kind, index) => (
-                    <stop key={index} offset={n <= 1 ? 0 : index / (n - 1)} stopColor={strokeColors[kind]} />
+                    <stop key={index} offset={n <= 1 ? 0 : index / (n - 1)} stopColor={trendColor(kind)} />
                   ))}
                 </linearGradient>
                 <linearGradient id={fadeId} x1="0" y1="0" x2="0" y2="1">
@@ -216,7 +185,7 @@ export function CompletionWidget() {
                 </mask>
               </defs>
 
-              <g className="stroke-[#1c1c1f]" strokeWidth={1}>
+              <g className="stroke-[var(--c-line)]" strokeWidth={1}>
                 {gridFractions.map((fraction) => {
                   const y = yAt(fraction, topPad, chartBottom);
                   return <line key={fraction} x1={leftGutter} y1={y} x2={chartWidth - rightPad} y2={y} />;
@@ -239,10 +208,9 @@ export function CompletionWidget() {
                     stroke={color}
                     strokeWidth={2.25}
                     strokeLinejoin="round"
-                    style={{ filter: `drop-shadow(0 0 6px ${soft})` }}
                   />
                   {points.slice(0, -1).map((point, index) => (
-                    <circle key={index} cx={point.x} cy={point.y} r={3.5} className="fill-black" stroke={color} strokeWidth={2} />
+                    <circle key={index} cx={point.x} cy={point.y} r={3.5} className="fill-[var(--c-panel)]" stroke={color} strokeWidth={2} />
                   ))}
                 </g>
               ) : (
@@ -254,12 +222,10 @@ export function CompletionWidget() {
                     stroke={`url(#${strokeGradId})`}
                     strokeWidth={2.25}
                     strokeLinejoin="round"
-                    style={{ filter: 'drop-shadow(0 0 5px rgba(255,255,255,0.18))' }}
                   />
                 </g>
               )}
 
-              <circle cx={last.x} cy={last.y} r={9} fill={soft} />
               <circle cx={last.x} cy={last.y} r={5} fill={color} />
 
               <g className="fill-subtle-foreground text-[11px]" textAnchor="middle">

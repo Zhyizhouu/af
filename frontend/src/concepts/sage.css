@@ -1,0 +1,176 @@
+/*
+ * Sage: graphite ink on cool paper, a pale sage sidebar, and a deep sage
+ * stamp. Completion ticks are initialled like a proctor's sign-in sheet.
+ * Dark is the same system at night: near-black green with a mint stamp.
+ */
+
+:root[data-concept='sage'] {
+  --c-scheme: light;
+  --c-ground: #f4f5f2;
+  --c-panel: #ffffff;
+  --c-panel-2: #f8f9f7;
+  --c-sunken: #eef0ec;
+  --c-ink: #16191a;
+  --c-ink-2: #4a5250;
+  --c-ink-3: #646d6a;
+  --c-line: #e1e4df;
+  --c-line-strong: #c7ccc5;
+  --c-hover: rgba(61, 107, 87, 0.07);
+  --c-accent: #3d6b57;
+  --c-on-accent: #ffffff;
+  --c-lamp: #3d6b57;
+  --c-ok: #3d6b57;
+  --c-warn: #8a6116;
+  --c-danger: #a8433f;
+  --c-info: #4a6a8a;
+  --c-focus: #3d6b57;
+  --c-selection: rgba(61, 107, 87, 0.18);
+  --c-sidebar: #e6ebe5;
+  --c-sidebar-ink: #1b2420;
+  --c-sidebar-ink-2: #4c5a53;
+  --c-sidebar-active: rgba(27, 36, 32, 0.07);
+  --c-sidebar-active-ink: #101713;
+  --c-radius: 6px;
+  --c-radius-sm: 4px;
+  --c-font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --c-font-display: var(--c-font);
+  --c-font-data: ui-monospace, 'SF Mono', Menlo, Consolas, 'Roboto Mono', monospace;
+  --c-shadow: 0 1px 2px rgba(22, 25, 26, 0.06);
+  --c-shadow-raised: 0 1px 2px rgba(22, 25, 26, 0.08), 0 4px 12px -6px rgba(22, 25, 26, 0.12);
+  --c-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --c-dur: 180ms;
+  --c-enter-y: 4px;
+  --c-enter-dur: 280ms;
+  --c-stamp-blend: normal;
+}
+
+:root[data-concept='sage-dark'] {
+  --c-scheme: dark;
+  --c-ground: #111412;
+  --c-panel: #181c19;
+  --c-panel-2: #1d221e;
+  --c-sunken: #0d0f0e;
+  --c-ink: #e7ebe8;
+  --c-ink-2: #a9b3ad;
+  --c-ink-3: #8a958f;
+  --c-line: #252b27;
+  --c-line-strong: #343c37;
+  --c-hover: rgba(143, 194, 168, 0.08);
+  --c-accent: #8fc2a8;
+  --c-on-accent: #0f1712;
+  --c-lamp: #8fc2a8;
+  --c-ok: #8fc2a8;
+  --c-warn: #e3bf7a;
+  --c-danger: #e8938b;
+  --c-info: #9db9d8;
+  --c-focus: #b4dcc7;
+  --c-selection: rgba(143, 194, 168, 0.28);
+  --c-sidebar: #0c0e0d;
+  --c-sidebar-ink: #e7ebe8;
+  --c-sidebar-ink-2: #9aa59f;
+  --c-sidebar-active: rgba(143, 194, 168, 0.12);
+  --c-sidebar-active-ink: #ffffff;
+  --c-radius: 6px;
+  --c-radius-sm: 4px;
+  --c-font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --c-font-display: var(--c-font);
+  --c-font-data: ui-monospace, 'SF Mono', Menlo, Consolas, 'Roboto Mono', monospace;
+  --c-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --c-shadow-raised: 0 1px 2px rgba(0, 0, 0, 0.35), 0 6px 16px -8px rgba(0, 0, 0, 0.5);
+  --c-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --c-dur: 180ms;
+  --c-enter-y: 4px;
+  --c-enter-dur: 280ms;
+  --c-stamp-blend: normal;
+}
+
+:root:is([data-concept='sage'], [data-concept='sage-dark']) [data-slot='sidebar-wrapper'] {
+  --sidebar-width: 236px !important;
+}
+
+:root:is([data-concept='sage'], [data-concept='sage-dark']) [data-slot='sidebar-container'] {
+  border-right: 1px solid var(--c-line);
+}
+
+:root:is([data-concept='sage'], [data-concept='sage-dark']) [data-slot='sidebar-menu-button'] {
+  border-radius: var(--c-radius-sm);
+  font-weight: 500;
+}
+
+:root:is([data-concept='sage'], [data-concept='sage-dark']) [data-slot='sidebar-menu-button'].glow-active {
+  background: var(--c-sidebar-active);
+  color: var(--c-sidebar-active-ink);
+  font-weight: 600;
+  box-shadow: none;
+}
+
+:root:is([data-concept='sage'], [data-concept='sage-dark']) [data-slot='sidebar-menu-button'].glow-active::after {
+  content: none;
+}
+
+:root:is([data-concept='sage'], [data-concept='sage-dark']) header.border-b {
+  background: var(--c-ground);
+  border-color: var(--c-line);
+  backdrop-filter: none;
+}
+
+:root:is([data-concept='sage'], [data-concept='sage-dark']) [data-slot='button'] {
+  border-radius: var(--c-radius-sm);
+  font-weight: 600;
+  box-shadow: none;
+  transition:
+    transform 80ms var(--c-ease),
+    background-color var(--c-dur) var(--c-ease);
+}
+
+:root:is([data-concept='sage'], [data-concept='sage-dark']) [data-slot='button'][data-variant='raised'],
+:root:is([data-concept='sage'], [data-concept='sage-dark']) [data-slot='button'][data-variant='outline'] {
+  background: var(--c-panel);
+  border: 1px solid var(--c-line-strong);
+  box-shadow: none;
+}
+
+:root:is([data-concept='sage'], [data-concept='sage-dark']) [data-slot='button'][data-variant='gradient'] {
+  background: var(--c-accent);
+  color: var(--c-on-accent);
+  box-shadow: none;
+}
+
+:root:is([data-concept='sage'], [data-concept='sage-dark']) [data-slot='button']:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+:root:is([data-concept='sage'], [data-concept='sage-dark']) .dash__widget.surface-3d,
+:root:is([data-concept='sage'], [data-concept='sage-dark']) .dash__widget.raised {
+  border-radius: var(--c-radius) !important;
+  background: var(--c-panel);
+  border: 1px solid var(--c-line);
+  box-shadow: none;
+}
+
+:root:is([data-concept='sage'], [data-concept='sage-dark']) .inset-field,
+:root:is([data-concept='sage'], [data-concept='sage-dark']) [data-slot='input'],
+:root:is([data-concept='sage'], [data-concept='sage-dark']) textarea {
+  background: var(--c-panel);
+  border-color: var(--c-line-strong);
+  box-shadow: none;
+}
+
+:root:is([data-concept='sage'], [data-concept='sage-dark']) [data-slot='checkbox'] {
+  border-radius: var(--c-radius-sm);
+  border-color: var(--c-line-strong);
+  box-shadow: none;
+}
+
+:root:is([data-concept='sage'], [data-concept='sage-dark']) .dash__drop {
+  box-shadow: none;
+}
+:root:is([data-concept='sage'], [data-concept='sage-dark']) .ai-mark__glow {
+  filter: none !important;
+}
+:root:is([data-concept='sage'], [data-concept='sage-dark']) .ai-mark__glow stop {
+  stop-color: var(--c-ink-3);
+}
+:root:is([data-concept='sage'], [data-concept='sage-dark']) .ai-mark__glow circle:not([fill='none']) {
+  fill: var(--c-accent);
+}

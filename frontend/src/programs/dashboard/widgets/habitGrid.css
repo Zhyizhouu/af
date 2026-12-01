@@ -1,0 +1,62 @@
+.habit-grid {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
+}
+.habit-grid th,
+.habit-grid td {
+  padding: 4px 0;
+  text-align: center;
+  vertical-align: middle;
+}
+.habit-grid thead th {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--af-muted);
+  padding-bottom: 8px;
+}
+.habit-grid thead th:first-child,
+.habit-grid tbody th {
+  width: 38%;
+  text-align: left;
+  font-weight: 500;
+  padding-right: 8px;
+}
+.habit-grid abbr {
+  text-decoration: none;
+}
+.habit-grid .is-today {
+  background: var(--af-accent-soft);
+}
+.habit-grid__name {
+  display: inline-block;
+  max-width: calc(100% - 16px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.habit-grid__miss {
+  display: inline-block;
+  width: 22px;
+  height: 18px;
+  border: 1px dashed var(--af-line-strong);
+  border-radius: 3px;
+  vertical-align: middle;
+}
+.habit-grid .af-stamp {
+  min-width: 26px;
+  height: 18px;
+  padding: 0 2px;
+}
+.habit-grid [data-slot='checkbox'] {
+  width: 22px;
+  height: 18px;
+}
+
+.habit-grid__key {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--af-muted);
+}

@@ -44,6 +44,7 @@ type Config struct {
 	// Firebase, for verifying the caller's ID token
 	FirebaseProjectID string
 	FirebaseCredsFile string
+	FirebaseCredsJSON string
 	AuthDisabled      bool
 	// The worker's blob sweeper derives its age cutoff from this, so the api
 	// and every worker must run with the same value.
@@ -79,6 +80,7 @@ func Load() (Config, error) {
 		S3Bucket:            env("AF_S3_BUCKET", "af-mp3"),
 		FirebaseProjectID:   env("AF_FIREBASE_PROJECT_ID", "af-main"),
 		FirebaseCredsFile:   env("AF_FIREBASE_CREDENTIALS_FILE", ""),
+		FirebaseCredsJSON:   env("AF_FIREBASE_CREDENTIALS_JSON", ""),
 		AuthDisabled:        boolean("AF_AUTH_DISABLED", false),
 		WorkerMaxConcurrent: number("AF_WORKER_MAX_CONCURRENT", 2),
 		PlanRatePer10Min:    number("AF_PLAN_RATE_PER_10MIN", 20),

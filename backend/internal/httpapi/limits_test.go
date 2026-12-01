@@ -13,22 +13,22 @@ func TestRateLimiterRefillsOverTheWindow(t *testing.T) {
 	limiter.now = func() time.Time { return clock }
 
 	for i := 0; i < 20; i++ {
-		if !limiter.allow("u1") {
+		if !limiter.Allow(context.Background(), "u1") {
 			t.Fatalf("request %d refused inside the allowance", i+1)
 		}
 	}
-	if limiter.allow("u1") {
+	if limiter.Allow(context.Background(), "u1") {
 		t.Fatal("the 21st request should be refused")
 	}
-	if !limiter.allow("u2") {
+	if !limiter.Allow(context.Background(), "u2") {
 		t.Fatal("another account must have its own bucket")
 	}
 
 	clock = clock.Add(rateWindow / 20)
-	if !limiter.allow("u1") {
+	if !limiter.Allow(context.Background(), "u1") {
 		t.Fatal("one token should have refilled")
 	}
-	if limiter.allow("u1") {
+	if limiter.Allow(context.Background(), "u1") {
 		t.Fatal("only one token should have refilled")
 	}
 }
@@ -67,22 +67,22 @@ func TestRateLimiterSweepsOncePerInterval(t *testing.T) {
 	limiter := newRateLimiter(20)
 	limiter.now = func() time.Time { return clock }
 
-	limiter.allow("old")
+	limiter.Allow(context.Background(), "old")
 	clock = clock.Add(rateWindow + time.Second)
-	limiter.allow("fresh")
+	limiter.Allow(context.Background(), "fresh")
 	if _, ok := limiter.buckets["old"]; ok {
 		t.Fatal("an expired bucket should be swept once the interval has passed")
 	}
 
 	clock = clock.Add(rateWindow)
 	limiter.lastSweep = clock.Add(-sweepInterval + time.Second)
-	limiter.allow("other")
+	limiter.Allow(context.Background(), "other")
 	if _, ok := limiter.buckets["fresh"]; !ok {
 		t.Fatal("no sweep should run inside the interval")
 	}
 
 	clock = clock.Add(sweepInterval)
-	limiter.allow("other")
+	limiter.Allow(context.Background(), "other")
 	if _, ok := limiter.buckets["fresh"]; ok {
 		t.Fatal("the sweep should run once the interval has elapsed")
 	}

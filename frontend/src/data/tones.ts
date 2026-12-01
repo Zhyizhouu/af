@@ -29,8 +29,8 @@ export const categoryTones: readonly CategoryTone[] = [
   { name: 'Orange', light: '#c2621c', dark: '#e8883f' },
   // "Yellow" as a legible amber — pure yellow fails against a white panel.
   { name: 'Yellow', light: '#a37a00', dark: '#e0b830' },
-  // "White" as a neutral: slate on light, near-white on dark.
-  { name: 'Neutral', light: '#64748b', dark: '#e2e5ea' },
+  // "White" as a neutral: slate on light, mid grey on dark.
+  { name: 'Neutral', light: '#64748b', dark: '#8b918e' },
   { name: 'Rose', light: '#c02b5b', dark: '#f06a94' },
   { name: 'Violet', light: '#6d28d9', dark: '#a78bfa' },
   { name: 'Teal', light: '#0f766e', dark: '#2dd4bf' },
@@ -68,14 +68,17 @@ export function hexToRgba(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
+/** Tone-coloured text that stays readable on its own tint in light and dark themes: the tone mixed toward the theme's ink. */
+export const toneText = (color: string): string => `color-mix(in srgb, ${color} 45%, var(--c-ink, #f4f4f5))`;
+
 /**
  * The tinted-chip look every tone-coloured pill shares: a soft fill, a
- * stronger edge, and the tone lightened for text.
+ * stronger edge, and the tone mixed toward the ink for text.
  */
 export function tintStyle(color: string): CSSProperties {
   return {
     background: hexToRgba(color, 0.14),
     borderColor: hexToRgba(color, 0.35),
-    color: `color-mix(in srgb, ${color} 70%, white)`,
+    color: toneText(color),
   };
 }

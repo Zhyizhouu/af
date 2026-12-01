@@ -37,56 +37,47 @@ async function load() {
 describe('concepts', () => {
   beforeEach(() => {
     delete document.documentElement.dataset.concept;
-    delete document.documentElement.dataset.phase;
-    document.head.innerHTML = '';
+    delete document.documentElement.dataset.scheme;
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it('applies console for light', async () => {
+  it('applies sage for light', async () => {
     mockMatchMedia(false);
     const mod = await load();
     mod.applyThemeConcept('light');
-    expect(document.documentElement.dataset.concept).toBe('console');
+    expect(document.documentElement.dataset.concept).toBe('sage');
+    expect(document.documentElement.dataset.scheme).toBe('light');
   });
 
-  it('applies dawn for dark', async () => {
+  it('applies sage-dark for dark', async () => {
     mockMatchMedia(false);
     const mod = await load();
     mod.applyThemeConcept('dark');
-    expect(document.documentElement.dataset.concept).toBe('dawn');
+    expect(document.documentElement.dataset.concept).toBe('sage-dark');
+    expect(document.documentElement.dataset.scheme).toBe('dark');
   });
 
   it('follows the device for system', async () => {
     const media = mockMatchMedia(true);
     const mod = await load();
     mod.applyThemeConcept('system');
-    expect(document.documentElement.dataset.concept).toBe('dawn');
+    expect(document.documentElement.dataset.concept).toBe('sage-dark');
 
     media.setMatches(false);
-    expect(document.documentElement.dataset.concept).toBe('console');
+    expect(document.documentElement.dataset.concept).toBe('sage');
 
     media.setMatches(true);
-    expect(document.documentElement.dataset.concept).toBe('dawn');
+    expect(document.documentElement.dataset.concept).toBe('sage-dark');
   });
 
-  it('stamps the time-of-day phase dawn styles against', async () => {
+  it('clears the scheme with the concept', async () => {
     mockMatchMedia(false);
     const mod = await load();
-    mod.applyThemeConcept('dark');
-    expect(['night', 'first-light', 'dawn', 'day']).toContain(document.documentElement.dataset.phase);
-  });
-
-  it('injects a concept font link only once per id', async () => {
-    mockMatchMedia(false);
-    const mod = await load();
-    mod.setConcept('console');
-    mod.setConcept('console');
-    mod.setConcept('console');
-
-    const links = document.head.querySelectorAll('link[rel="stylesheet"]');
-    expect(links.length).toBe(1);
+    mod.setConcept('sage');
+    mod.setConcept(null);
+    expect(document.documentElement.dataset.scheme).toBeUndefined();
   });
 });

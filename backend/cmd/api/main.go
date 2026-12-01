@@ -82,9 +82,12 @@ func run(log *slog.Logger) error {
 		return err
 	}
 
+	apiServer := httpapi.New(cfg, temporalClient, blobs, verifier, planner, log)
+	httpapi.UseSharedPlanLimit(ctx, apiServer, cfg, log)
+
 	server := &http.Server{
 		Addr:    cfg.HTTPAddr,
-		Handler: httpapi.New(cfg, temporalClient, blobs, verifier, planner, log).Handler(),
+		Handler: apiServer.Handler(),
 		// Generous: the write timeout has to cover streaming a finished MP3 to
 		// a phone on a bad connection, and the read timeout an upload of up to
 		// AF_MAX_UPLOAD_BYTES.

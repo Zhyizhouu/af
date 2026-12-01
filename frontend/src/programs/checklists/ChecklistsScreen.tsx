@@ -3,6 +3,7 @@ import { ChevronLeft, Plus } from 'lucide-react';
 import { cn } from 'cn';
 import { Button } from '../../components/ui/button';
 import { Checkbox } from '../../components/ui/checkbox';
+import { SegmentedControl } from '../../components/SegmentedControl';
 import { Dialog, DialogContent, DialogTitle } from '../../components/ui/dialog';
 import { Input } from '../../components/ui/input';
 import {
@@ -26,6 +27,18 @@ import {
   setSessionStatus,
   toggleItem,
 } from './store';
+
+const statusOptions: { id: 'active' | 'archived'; label: string }[] = [
+  { id: 'active', label: 'Active' },
+  { id: 'archived', label: 'Archived' },
+];
+
+const sessionTypes = [
+  { id: 'UAP', label: 'UAP' },
+  { id: 'UAS', label: 'UAS' },
+] as const;
+
+type SessionType = (typeof sessionTypes)[number]['id'];
 
 const stamp = new Intl.DateTimeFormat(undefined, {
   weekday: 'short',
@@ -82,24 +95,12 @@ export function ChecklistsScreen() {
   return (
     <div className="page font-sans text-foreground px-4! py-4! md:px-8! md:py-6!">
       <div className="flex flex-wrap items-center gap-2.5">
-        <div className="inline-flex gap-0.5 rounded-[10px] border border-white/[0.07] bg-[#050506] p-[3px] shadow-[inset_0_2px_4px_rgba(0,0,0,0.6)]">
-          {(['active', 'archived'] as const).map((option) => (
-            <button
-              key={option}
-              type="button"
-              aria-pressed={status === option}
-              className={cn(
-                'h-8 min-h-[36px] rounded-[7px] px-3 text-sm font-medium capitalize transition-colors md:min-h-0',
-                status === option
-                  ? 'glow-active text-foreground'
-                  : 'text-muted-foreground hover:text-foreground',
-              )}
-              onClick={() => setStatus(option)}
-            >
-              {option}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          label="Status"
+          options={statusOptions}
+          value={status}
+          onChange={setStatus}
+        />
         <span className="page__spacer" />
         <Button variant="gradient" className="h-9 md:h-9 max-md:h-11" onClick={() => setAdding(true)}>
           <Plus size={16} aria-hidden />
@@ -260,6 +261,7 @@ function SessionDetail({
               <li key={item.id}>
                 <label className="flex cursor-pointer items-start gap-2.5">
                   <Checkbox
+                    variant="tick"
                     checked={item.isChecked}
                     onCheckedChange={() =>
                       void (async () => {
@@ -269,7 +271,7 @@ function SessionDetail({
                         onChanged();
                       })()
                     }
-                    className="mt-0.5 inset-field size-[18px] rounded-[5px] border-white/10 text-white data-[state=checked]:border-white/20 data-[state=checked]:bg-white/10"
+                    className="mt-0.5 inset-field size-[18px] rounded-[5px]"
                   />
                   <span
                     className={cn(
@@ -306,7 +308,7 @@ function NewSession({
     reminderMinutes: number;
   }) => void;
 }) {
-  const [type, setType] = useState('UAP');
+  const [type, setType] = useState<SessionType>('UAP');
   const [when, setWhen] = useState(() => {
     const now = new Date();
     now.setMinutes(0, 0, 0);
@@ -328,24 +330,12 @@ function NewSession({
         <div className="flex flex-col gap-3.5">
           <div className="flex flex-col gap-1.5">
             <span className="text-xs uppercase tracking-[0.08em] text-subtle-foreground">Type</span>
-            <div className="flex gap-1.5">
-              {['UAP', 'UAS'].map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  aria-pressed={type === option}
-                  className={cn(
-                    'h-8 rounded-[7px] px-3 text-sm font-medium transition-colors',
-                    type === option
-                      ? 'glow-active text-foreground'
-                      : 'inset-field text-muted-foreground hover:text-foreground',
-                  )}
-                  onClick={() => setType(option)}
-                >
-                  {option}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              label="Type"
+              options={sessionTypes}
+              value={type}
+              onChange={setType}
+            />
           </div>
 
           <div className="flex flex-col gap-1.5">

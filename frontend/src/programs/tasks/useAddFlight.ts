@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { prefersReducedMotion } from '../../lib/motion';
 
 const shakeMs = 260;
 const addedMs = 900;
@@ -14,8 +15,6 @@ export interface Flight {
   dy: number;
 }
 
-const prefersReducedMotion = (): boolean =>
-  typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
 
 export function useAddFlight(gridRef?: RefObject<HTMLElement | null>) {
   const [shaking, setShaking] = useState(false);

@@ -1,33 +1,41 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { cn } from 'cn';
-import { useSession } from '../../../app/session';
-import { clock, dayStamp } from '../../../data/format';
-import { entryColour, listCategories, type EventCategory } from '../../calendar/categories';
+import { dayStamp, formatDuration } from '../../../data/format';
+import { entryEnd } from '../../../data/overlap';
+import { entryColour } from '../../calendar/categories';
+import { jakartaClock } from '../../habits/time';
 import { useAgenda } from '../AgendaContext';
 import { startOfJakartaDay } from './statMath';
+import { freeMinutesUntil } from './today';
+import { useCategories } from './useCategories';
 
 /** Named for what it holds, not for the day: "Up next" is also about today,
  *  and two headings reading TODAY on one dashboard is one heading too many. */
 export function TodayWidget() {
-  const { revision } = useSession();
   const entries = useAgenda();
-  const [categories, setCategories] = useState<EventCategory[]>([]);
+  const categories = useCategories();
 
-  const reload = useCallback(async () => {
-    setCategories(await listCategories());
-  }, []);
+  const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
-    void reload();
-  }, [reload, revision]);
+    const id = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
 
-  const now = new Date();
   const startOfDay = startOfJakartaDay(now);
   const todaysEntries = entries
-    .filter((entry) => entry.start.getTime() >= startOfDay && entry.start.getTime() < startOfDay + 86_400_000)
+    .filter((entry) => entry.start.getTime() < startOfDay + 86_400_000 && entryEnd(entry) > startOfDay)
     .sort((a, b) => a.start.getTime() - b.start.getTime());
 
-  const nextIndex = todaysEntries.findIndex((entry) => entry.end >= now);
+  const nextIndex = todaysEntries.findIndex((entry) => !entry.allDay && entry.start > now);
+  const untilMs = startOfDay + 21 * 3_600_000;
+  const free = freeMinutesUntil(
+    entries
+      .filter((entry) => entryEnd(entry) > now.getTime() && entry.start.getTime() < untilMs)
+      .map((entry) => ({ start: entry.start, end: new Date(entryEnd(entry)), allDay: entry.allDay })),
+    now,
+    new Date(untilMs),
+  );
 
   return (
     <div className="flex h-full flex-col gap-3.5">
@@ -38,30 +46,52 @@ export function TodayWidget() {
         </span>
       </div>
 
+      {now.getTime() < untilMs && (
+        <p className="today-sheet__free">{formatDuration(free)} free until 21:00</p>
+      )}
+
       {todaysEntries.length === 0 ? (
         <p className="text-[13px] text-muted-foreground">Nothing scheduled today.</p>
       ) : (
-        <ul className="m-0 flex list-none flex-col gap-2 p-0">
-          {todaysEntries.map((entry, index) => {
-            const isPast = entry.end < now;
-            const isNext = index === nextIndex;
-            return (
-              <li key={entry.id} className={cn('flex min-w-0 items-center gap-3', isPast && 'opacity-45')}>
-                <span className="w-[92px] shrink-0 text-xs text-muted-foreground [font-variant-numeric:tabular-nums]">
-                  {entry.allDay ? 'all day' : clock.format(entry.start)}
-                </span>
-                <span
-                  className="h-7 w-1 shrink-0 rounded-sm"
-                  style={{
-                    background: entryColour(entry, categories),
-                    boxShadow: isNext ? `0 0 10px ${entryColour(entry, categories)}` : undefined,
-                  }}
-                />
-                <span className="min-w-0 flex-1 truncate text-sm">{entry.title}</span>
-              </li>
-            );
-          })}
-        </ul>
+        <table className="today-sheet">
+          <thead>
+            <tr>
+              <th scope="col">Time</th>
+              <th scope="col">Activity</th>
+              <th scope="col">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {todaysEntries.map((entry, index) => {
+              const isPast = entryEnd(entry) < now.getTime();
+              const isNow = !entry.allDay && entry.start <= now && now.getTime() < entryEnd(entry);
+              const isNext = index === nextIndex;
+              return (
+                <tr key={entry.id} className={cn(isPast && 'is-past', isNow && 'is-now')}>
+                  <td className="today-sheet__time">{entry.allDay ? 'all day' : jakartaClock(Math.max(entry.start.getTime(), startOfDay))}</td>
+                  <td>
+                    <span
+                      className="dash__swatch"
+                      aria-hidden="true"
+                      style={{ background: entryColour(entry, categories) }}
+                    />
+                    <span className="today-sheet__title">{entry.title}</span>
+                    {entry.subtitle && <span className="today-sheet__sub">{entry.subtitle}</span>}
+                  </td>
+                  <td className="today-sheet__mark">
+                    {isPast ? (
+                      <span className="sr-only">Ended</span>
+                    ) : isNow ? (
+                      <span className="today-sheet__now">Now</span>
+                    ) : isNext ? (
+                      <span className="today-sheet__next">Next</span>
+                    ) : null}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       )}
     </div>
   );

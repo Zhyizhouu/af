@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useSession } from '../../../app/session';
 import { clock } from '../../../data/format';
 import { useAgenda } from '../AgendaContext';
 import { listHabits, readDay, completionOver, todayKey, type Completion } from '../../habits/store';
-import { trendColor, trendOf, trendSoftColor } from './trend';
+import { trendColor, trendOf } from './trend';
 import { countDueThisWeek, countDueToday, eventsToday, nextEvent } from './statMath';
 
 function StatCard({
@@ -11,21 +11,16 @@ function StatCard({
   value,
   sub,
   subColor,
-  valueStyle,
 }: {
   label: string;
   value: string;
   sub: string;
   subColor?: string;
-  valueStyle?: CSSProperties;
 }) {
   return (
     <div className="flex h-full flex-col justify-center gap-1.5">
       <span className="text-xs text-muted-foreground">{label}</span>
-      <span
-        className="text-[30px] font-semibold leading-none [letter-spacing:-0.02em] [font-variant-numeric:tabular-nums]"
-        style={valueStyle}
-      >
+      <span className="text-[30px] font-semibold leading-none [letter-spacing:-0.02em] [font-variant-numeric:tabular-nums]">
         {value}
       </span>
       <span className="text-xs" style={subColor ? { color: subColor } : undefined}>
@@ -112,7 +107,6 @@ export function CompletionStatWidget() {
   const avgPct = fractions.length === 0 ? 0 : Math.round((fractions.reduce((sum, value) => sum + value, 0) / fractions.length) * 100);
   const trend = trendOf(fractions);
   const color = trendColor(trend.kind);
-  const soft = trendSoftColor(trend.kind);
   const subByKind: Record<typeof trend.kind, string> = {
     up: 'Rising this week',
     flat: 'Holding steady',
@@ -125,7 +119,6 @@ export function CompletionStatWidget() {
       value={`${avgPct}%`}
       sub={hasHabits ? subByKind[trend.kind] : 'No habits yet'}
       subColor={hasHabits ? color : undefined}
-      valueStyle={hasHabits ? { textShadow: `0 0 18px ${soft}` } : undefined}
     />
   );
 }

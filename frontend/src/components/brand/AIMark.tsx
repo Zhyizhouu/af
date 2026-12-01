@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { cn } from 'cn';
+import { prefersReducedMotion } from '../../lib/motion';
 
 export interface OrbitPoint {
   x: number;
@@ -28,11 +29,6 @@ export function orbitPoints(timeMs: number, thinking: boolean): OrbitPoints {
     trail1: pointAt(a - lag),
     trail2: pointAt(a - 2 * lag),
   };
-}
-
-function prefersReducedMotion(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 export interface AIMarkProps {
@@ -112,6 +108,7 @@ export function AIMark({ size = 36, thinking = false, className }: AIMarkProps) 
         viewBox="0 0 100 100"
         role="img"
         aria-label="reAFresh AI"
+        className="ai-mark__glow"
         style={{ overflow: 'visible', filter: `drop-shadow(0 0 ${glowPx}px rgba(253,186,116,0.45))` }}
       >
         <defs>

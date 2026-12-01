@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { FileText, Maximize2, SlidersHorizontal, X } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Checkbox } from '../../components/ui/checkbox';
+import { SegmentedControl } from '../../components/SegmentedControl';
 import { cn } from 'cn';
 import { useSession } from '../../app/session';
 import { tintStyle, toneColor } from '../../data/tones';
@@ -33,6 +34,10 @@ import './tasks.css';
 
 type OpenPage = { id: string; mode: 'peek' | 'fullscreen' };
 type View = 'console' | 'table';
+const viewOptions: { id: View; label: string }[] = [
+  { id: 'console', label: 'Console' },
+  { id: 'table', label: 'Table' },
+];
 type MenuState = { anchor: HTMLElement; pageId: string; propertyIds: string[]; withOpen: boolean };
 
 const viewStorageKey = 'af.tasks.view';
@@ -191,18 +196,12 @@ export function TasksScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 'spli
             {properties.length === 1 ? 'property' : 'properties'}
           </span>
         </div>
-        <div className="tsk-seg" role="group" aria-label="View">
-          {(['console', 'table'] as const).map((option) => (
-            <button
-              key={option}
-              type="button"
-              aria-pressed={view === option}
-              onClick={() => chooseView(option)}
-            >
-              {option === 'console' ? 'Console' : 'Table'}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          label="View"
+          options={viewOptions}
+          value={view}
+          onChange={chooseView}
+        />
       </div>
 
       <div className="tsk__bar">

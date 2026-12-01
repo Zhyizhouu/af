@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AIMark } from '../components/brand/AIMark';
 import { Monogram } from '../components/brand/Monogram';
+import { prefersReducedMotion } from '../lib/motion';
+import { SEL } from './transition/attrs';
 
 const PHASE_TIMINGS: Array<[number, number]> = [
   [1, 250],
@@ -10,14 +12,6 @@ const PHASE_TIMINGS: Array<[number, number]> = [
   [5, 1950],
 ];
 
-function prefersReducedMotion(): boolean {
-  try {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  } catch {
-    return false;
-  }
-}
 
 export interface IntroProps {
   onDone: () => void;
@@ -78,7 +72,7 @@ export function Intro({ onDone, onDock }: IntroProps) {
   useEffect(() => {
     if (reduced || phase !== 4) return;
     try {
-      const dock = document.querySelector('[data-shell-dock]');
+      const dock = document.querySelector(SEL.dock);
       const tile = tileRef.current;
       if (dock && tile) {
         const dockRect = dock.getBoundingClientRect();

@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { db, openScope } from '../../data/db';
 import { todoInstant } from '../../data/overlap';
 import { createPage } from '../tasks/store';
-import { dayFromKey, jakartaDayKey, keyFromDay } from '../habits/time';
+import { dayFromKey, jakartaDayKey, keyFromDay, weekStartKey } from '../habits/time';
 import { addTodo, listTodosForDay, listTodosInRange, toggleTodo } from './store';
 import { TodoScreen } from './TodoScreen';
 
@@ -26,8 +26,10 @@ const shift = (key: string, count: number) => {
   return keyFromDay(day);
 };
 
-const monday = shift(jakartaDayKey(), -((dayFromKey(jakartaDayKey()).getUTCDay() + 6) % 7));
+const monday = weekStartKey(jakartaDayKey());
 const sunday = shift(monday, 6);
+const longDay = jakartaDayKey() === monday ? shift(monday, 2) : monday;
+const archivedDay = jakartaDayKey() === sunday ? shift(sunday, -1) : sunday;
 const longText = 'Draft the quarterly planning memo and circulate it to every team lead before the Thursday review';
 
 const longFormat = new Intl.DateTimeFormat(undefined, {
@@ -39,9 +41,9 @@ const longFormat = new Intl.DateTimeFormat(undefined, {
 
 beforeEach(async () => {
   await openScope(`test-${Math.random().toString(36).slice(2)}`);
-  await addTodo(longText, monday);
-  await addTodo('Old errand', sunday);
-  const [archived] = await listTodosForDay(sunday);
+  await addTodo(longText, longDay);
+  await addTodo('Old errand', archivedDay);
+  const [archived] = await listTodosForDay(archivedDay);
   await toggleTodo(archived!.id);
 });
 
@@ -74,8 +76,8 @@ describe('TodoScreen week view', () => {
 
   it('opens the Day view for the clicked date', async () => {
     await openWeek();
-    fireEvent.click(screen.getByRole('button', { name: `Open ${longFormat.format(dayFromKey(monday))}` }));
-    expect(await screen.findByLabelText('Day')).toHaveValue(monday);
+    fireEvent.click(screen.getByRole('button', { name: `Open ${longFormat.format(dayFromKey(longDay))}` }));
+    expect(await screen.findByLabelText('Day')).toHaveValue(longDay);
     expect(screen.getByRole('button', { name: 'Day' })).toHaveAttribute('aria-pressed', 'true');
     expect(within(screen.getByRole('list')).getByText(longText)).toBeInTheDocument();
   });
@@ -169,7 +171,7 @@ describe('TodoScreen drag and move', () => {
     render(<TodoScreen />);
     fireEvent.click(screen.getByRole('button', { name: 'Week' }));
     await screen.findByText('First');
-    const destination = today === monday ? shift(monday, 1) : monday;
+    const destination = longDay;
     const target = document.querySelector<HTMLElement>(`[data-todo-day="${destination}"]`)!;
     const elementFromPoint = vi.fn(() => target);
     Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: elementFromPoint });

@@ -1,6 +1,8 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Button } from '../../components/ui/button';
+import { ChunkErrorBoundary } from '../../components/ChunkErrorBoundary';
+import { SegmentedControl } from '../../components/SegmentedControl';
 import { useSession } from '../../app/session';
 import type { DashboardLayout } from '../../data/db';
 import {
@@ -21,14 +23,82 @@ import { WidgetFrame } from './widgets/WidgetFrame';
 import { WidgetPicker } from './widgets/WidgetPicker';
 import './dashboard.css';
 
+const loadDesk = () => lazy(() => import('./desk/DeskView'));
+
+type View = 'desk' | 'widgets';
+const VIEW_KEY = 'af.dashboard.view';
+const views: { id: View; label: string }[] = [
+  { id: 'desk', label: 'Desk' },
+  { id: 'widgets', label: 'Widgets' },
+];
+
+function readView(): View {
+  try {
+    return localStorage.getItem(VIEW_KEY) === 'widgets' ? 'widgets' : 'desk';
+  } catch {
+    return 'desk';
+  }
+}
+
+/** The dashboard: the Ledger Desk or the widget grid, remembered per device. */
+export function DashboardScreen() {
+  const [view, setView] = useState<View>(readView);
+  const [attempt, setAttempt] = useState(0);
+  const DeskView = useMemo(() => loadDesk(), [attempt]);
+
+  const choose = (next: View) => {
+    setView(next);
+    try {
+      localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      return;
+    }
+  };
+
+  return (
+    <div className="page dash p-6! px-8! max-[720px]:p-4! font-sans text-foreground">
+      <div className="dash__head">
+        <SegmentedControl
+          label="Dashboard view"
+          options={views}
+          value={view}
+          onChange={choose}
+        />
+      </div>
+      {view === 'desk' ? (
+        <ChunkErrorBoundary
+          message="The desk could not load."
+          fallbackLabel="Use widgets"
+          onFallback={() => choose('widgets')}
+          onRetry={() => setAttempt((n) => n + 1)}
+        >
+          <Suspense
+            fallback={
+              <p role="status" className="dash__loading">
+                Loading your desk
+              </p>
+            }
+          >
+            <DeskView />
+          </Suspense>
+        </ChunkErrorBoundary>
+      ) : (
+        <AgendaProvider>
+          <DashboardGrid />
+        </AgendaProvider>
+      )}
+    </div>
+  );
+}
+
 /**
- * reAFresh — a dashboard of rows and columns the account arranges itself.
+ * The widget grid: rows and columns the account arranges itself.
  *
  * The layout model is Notion's: a widget dropped on a row's middle joins it
  * as a column, dropped near a row's edge becomes a row of its own, and the
  * dividers between columns trade width continuously. Every arrangement is
  * reachable and none of them can come out broken, because `layout.ts` holds
- * the two invariants — a row's widths sum to 100, and no row sits empty —
+ * the two invariants (a row's widths sum to 100, and no row sits empty)
  * rather than the interaction constraining what the pointer is allowed to do.
  *
  * It lives in `settings.dashboard` (`app/session.tsx`), synced like
@@ -36,14 +106,6 @@ import './dashboard.css';
  * `app:<slug>` entries), independent of Profile's "Displayed Applications"
  * header setting; the two lists don't read each other.
  */
-export function DashboardScreen() {
-  return (
-    <AgendaProvider>
-      <DashboardGrid />
-    </AgendaProvider>
-  );
-}
-
 function DashboardGrid() {
   const { admin, settings, updateSettings } = useSession();
   const [showAdd, setShowAdd] = useState(false);
@@ -51,10 +113,6 @@ function DashboardGrid() {
 
   const catalog = useMemo(() => widgetCatalogFor(admin), [admin]);
 
-  // Seeded on first read rather than in `session.tsx` — the same pattern
-  // `seedDefaultProperties` uses for Task Tracker. A widget the catalog has
-  // grown since this account last saved is appended in a row of its own
-  // rather than silently dropped.
   /** Whatever is on the grid right now, described for `autoArrange`. */
   const entriesFor = useCallback(
     (ids: readonly string[]) =>
@@ -65,6 +123,8 @@ function DashboardGrid() {
     [catalog],
   );
 
+  // Seeded on first read rather than in `session.tsx`, like `seedDefaultProperties`.
+  // A widget the catalog has grown since the last save is appended in its own row.
   const layout = useMemo(() => {
     const stored = settings.dashboard;
     // A first-time account gets the same arrangement "Auto-adjust" would
@@ -87,7 +147,7 @@ function DashboardGrid() {
 
   // The drag and resize hooks re-run their pointer-listener effects whenever
   // the callback they were handed changes identity, so these read the live
-  // layout through a ref rather than closing over it — otherwise every
+  // layout through a ref rather than closing over it; otherwise every
   // pointermove would rebuild the listeners it is being delivered through.
   const latest = useRef(layout);
   latest.current = layout;
@@ -121,17 +181,17 @@ function DashboardGrid() {
   }, [layout, rowResize.live, heightPin.live]);
 
   return (
-    <div className="page dash p-6! px-8! max-[720px]:p-4! font-sans text-foreground">
+    <>
       <div className="dash__bar">
         <span className="page__spacer" />
         <Button
-          variant="raised"
+          variant="outline"
           title="Rearrange every widget into a tidy layout"
           onClick={() => write(autoArrange(entriesFor(visibleIds(layout)), layout.hidden))}
         >
           Auto-adjust
         </Button>
-        <Button variant="gradient" onClick={() => setShowAdd(true)}>
+        <Button onClick={() => setShowAdd(true)}>
           <Plus size={16} aria-hidden />
           Add widgets
         </Button>
@@ -158,7 +218,7 @@ function DashboardGrid() {
                       row.widgets[columnIndex - 1]!.basis,
                     )}
                   >
-                    <span className="pointer-events-none absolute top-2 bottom-2 left-1.5 w-[2px] rounded-full bg-white/[0.08] transition-[background,box-shadow] group-hover/divider:bg-white/35 group-active/divider:bg-white/35 group-hover/divider:shadow-[0_0_8px_rgba(255,255,255,0.5)]" />
+                    <span className="pointer-events-none absolute top-2 bottom-2 left-1.5 w-[2px] rounded-full bg-[var(--c-line-strong)] transition-colors group-hover/divider:bg-[var(--c-accent)] group-active/divider:bg-[var(--c-accent)]" />
                   </button>
                 ),
                 <WidgetFrame
@@ -203,6 +263,6 @@ function DashboardGrid() {
           onClose={() => setShowAdd(false)}
         />
       )}
-    </div>
+    </>
   );
 }

@@ -56,7 +56,7 @@ export function SignIn() {
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 bottom-0 h-[720px] opacity-60"
-        style={{ background: 'radial-gradient(closest-side, #fb923c, transparent)' }}
+        style={{ background: 'radial-gradient(closest-side, var(--glow), transparent)' }}
       />
       <header className="relative z-10 flex h-[72px] items-center justify-between border-b border-white/[0.08] px-6 sm:px-12">
         <Link to="/" className="flex items-center gap-2.5 text-foreground no-underline">
@@ -147,9 +147,9 @@ export function SignIn() {
               role="alert"
               className="rounded-lg border px-3 py-2 text-sm"
               style={{
-                color: '#fda4af',
-                background: 'rgba(251,113,133,0.08)',
-                borderColor: 'rgba(251,113,133,0.25)',
+                color: 'var(--c-danger, #fda4af)',
+                background: 'color-mix(in srgb, var(--c-danger, #fb7185) 8%, transparent)',
+                borderColor: 'color-mix(in srgb, var(--c-danger, #fb7185) 30%, transparent)',
               }}
             >
               {error}

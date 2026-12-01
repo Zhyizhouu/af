@@ -1,0 +1,100 @@
+html[data-sheet-lift='enter'] [data-shell-content],
+html[data-sheet-lift='back'] [data-shell-content] {
+  visibility: hidden;
+}
+
+html[data-sheet-lift='fade'] [data-shell-content] {
+  animation: sl-in 150ms linear both;
+}
+
+.sl-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.sl-root.sl-out {
+  animation: sl-out 150ms linear forwards;
+}
+
+.sl-root {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.sl-root[hidden] {
+  display: none;
+}
+
+.sl-desk {
+  position: fixed;
+  object-fit: fill;
+  transform-origin: 50% 50%;
+  will-change: transform, filter;
+}
+
+.sl-fixed {
+  position: fixed;
+  overflow: hidden;
+  transform-origin: 0 0;
+  will-change: transform, opacity;
+}
+
+.sl-shadow {
+  position: fixed;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  border-radius: 4px;
+  background: rgba(8, 12, 10, 0.55);
+  filter: blur(9px);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.sl-sheet {
+  position: fixed;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.sl-panel {
+  position: absolute;
+  overflow: hidden;
+  backface-visibility: hidden;
+  will-change: transform;
+}
+
+.sl-panel > * {
+  position: absolute;
+  margin: 0;
+}
+
+@keyframes sl-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes sl-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
