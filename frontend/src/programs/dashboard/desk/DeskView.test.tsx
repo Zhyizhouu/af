@@ -247,6 +247,21 @@ describe('DeskView', () => {
       expect(requestCalendarEnter).toHaveBeenCalledTimes(1);
     });
 
+    it('waits for the camera before folding when the paper is clicked with another panel open', async () => {
+      gate();
+      await mounted();
+      act(() => scene.options?.onOpen('habits'));
+      await act(async () => {});
+      expect(screen.getByText(/panel body habits/)).toBeInTheDocument();
+      act(() => scene.options?.onOpen('calendar'));
+      await act(async () => {});
+      expect(scene.focus).toHaveBeenLastCalledWith(null);
+      expect(screen.queryByText(/panel body calendar/)).toBeNull();
+      expect(requestCalendarEnter).not.toHaveBeenCalled();
+      await act(async () => release());
+      expect(requestCalendarEnter).toHaveBeenCalledTimes(1);
+    });
+
     it('requests the enter only after the camera move resolves', async () => {
       gate();
       await mounted();
