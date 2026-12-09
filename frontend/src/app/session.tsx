@@ -17,6 +17,18 @@ import { applyThemeConcept } from '../concepts';
 
 export type SyncStatus = 'signedOut' | 'idle' | 'syncing' | 'synced' | 'failed';
 
+const OPEN_TIMEOUT_MS = 10_000;
+
+/** Rejects if `promise` has not settled within `ms`, so a blocked database
+ *  upgrade cannot hold the startup gate shut forever. */
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('timed out opening the local database')), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 /** Stamps `data-theme`/`data-font` on the root element so `tokens.css`'s
  *  attribute selectors take over from the `prefers-color-scheme` fallback
  *  that only covers first paint before anyone has signed in. */
@@ -58,6 +70,8 @@ interface SessionValue {
   user: User | null;
   /** False only until Firebase has told us whether anybody is signed in. */
   ready: boolean;
+  /** Set when the local database could not be opened; `ready` is still true so the gate can show it. */
+  startupError: string | null;
   /**
    * Holds the `admin` custom claim, which unlocks admin-only programs.
    *
@@ -91,6 +105,7 @@ const SessionContext = createContext<SessionValue | null>(null);
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
+  const [startupError, setStartupError] = useState<string | null>(null);
   const [admin, setAdmin] = useState(false);
   const [settings, setSettings] = useState<SettingsRow>(defaultSettings());
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('signedOut');
@@ -147,17 +162,29 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       void (async () => {
         await queue.idle().catch(() => undefined);
         uid.current = next?.uid ?? null;
-        // Signing out swaps to the local scope rather than deleting anything,
-        // so signing back in finds everything where it was.
-        await openScope(next?.uid ?? localScope);
-        setUser(next);
-        // Forced refresh on sign-in: a token minted before the claim was
-        // granted still carries the old claims for up to an hour, and "sign out
-        // and back in" is the one remedy a user will actually try.
-        setAdmin(next ? await isAdmin(true).catch(() => false) : false);
-        await loadSettings();
-        setReady(true);
-        setRevision((n) => n + 1);
+        let opened = false;
+        try {
+          setStartupError(null);
+          // Signing out swaps to the local scope rather than deleting anything,
+          // so signing back in finds everything where it was.
+          await withTimeout(openScope(next?.uid ?? localScope), OPEN_TIMEOUT_MS);
+          setUser(next);
+          // Forced refresh on sign-in: a token minted before the claim was
+          // granted still carries the old claims for up to an hour, and "sign out
+          // and back in" is the one remedy a user will actually try.
+          setAdmin(next ? await isAdmin(true).catch(() => false) : false);
+          await loadSettings();
+          opened = true;
+        } catch (error) {
+          console.error(error);
+          setStartupError(
+            'reAFresh could not open its data on this device. Another reAFresh tab or the Home Screen app may be holding it open. Close them, then reload.',
+          );
+        } finally {
+          setReady(true);
+          setRevision((n) => n + 1);
+        }
+        if (!opened) return;
         if (next) await syncNow();
         else setSyncStatus('signedOut');
       })();
@@ -192,6 +219,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     () => ({
       user,
       ready,
+      startupError,
       admin,
       settings,
       updateSettings,
@@ -202,7 +230,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       syncNow,
       signOut,
     }),
-    [user, ready, admin, settings, updateSettings, syncStatus, syncError, revision, requestSync, syncNow, signOut],
+    [user, ready, startupError, admin, settings, updateSettings, syncStatus, syncError, revision, requestSync, syncNow, signOut],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

@@ -6,6 +6,7 @@ import { SignIn } from './app/SignIn';
 import { Landing } from './app/Landing';
 import { SessionProvider, useSession } from './app/session';
 import { programs } from './app/programs';
+import { Button } from './components/ui/button';
 import { Monogram } from './components/brand/Monogram';
 import { watchRuntimeConfig } from './data/runtimeConfig';
 import { startReminderScheduler } from './data/reminders';
@@ -21,7 +22,7 @@ import { applyThemeConcept } from './concepts';
  * sign-in page into an empty database.
  */
 function Gate() {
-  const { user, ready } = useSession();
+  const { user, ready, startupError } = useSession();
 
   // Firebase resolves the current user asynchronously. Rendering the sign-in
   // page during that beat would flash it at somebody who is already signed in.
@@ -31,6 +32,22 @@ function Gate() {
         <div className="flex flex-col items-center gap-4">
           <Monogram size={48} glow className="animate-pulse motion-reduce:animate-none" />
           <span className="text-[13px] text-muted-foreground">Checking your session…</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (startupError) {
+    return (
+      <div className="grid h-dvh place-items-center bg-black font-sans">
+        <div className="flex flex-col items-center gap-4">
+          <Monogram size={48} glow />
+          <p role="alert" className="max-w-xs text-center text-[13px] text-muted-foreground">
+            {startupError}
+          </p>
+          <Button type="button" onClick={() => window.location.reload()}>
+            Reload
+          </Button>
         </div>
       </div>
     );

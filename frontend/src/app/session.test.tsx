@@ -1,0 +1,118 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
+import { SessionProvider, useSession } from './session';
+
+const h = vi.hoisted(() => ({
+  authCb: null as null | ((u: unknown) => void),
+  openScope: vi.fn(),
+  syncAll: vi.fn(),
+}));
+
+vi.mock('../data/firebase', () => ({
+  watchAuth: (cb: (u: unknown) => void) => {
+    h.authCb = cb;
+    return () => {};
+  },
+  isAdmin: async () => false,
+  signOutNow: async () => {},
+}));
+
+vi.mock('../data/db', async () => {
+  const actual = await vi.importActual<typeof import('../data/db')>('../data/db');
+  return {
+    ...actual,
+    openScope: h.openScope,
+    db: () => ({
+      settings: { get: async () => undefined, put: async () => undefined },
+    }),
+  };
+});
+
+vi.mock('../data/sync', () => ({ syncAll: h.syncAll }));
+
+const MESSAGE =
+  'reAFresh could not open its data on this device. Another reAFresh tab or the Home Screen app may be holding it open. Close them, then reload.';
+
+function Probe() {
+  const { ready, startupError } = useSession();
+  return (
+    <div>
+      <span data-testid="ready">{String(ready)}</span>
+      <span data-testid="error">{startupError ?? ''}</span>
+    </div>
+  );
+}
+
+async function signIn() {
+  render(
+    <SessionProvider>
+      <Probe />
+    </SessionProvider>,
+  );
+  await act(async () => {
+    h.authCb!({ uid: 'u1' });
+  });
+}
+
+const text = (id: string) => screen.getByTestId(id).textContent;
+
+describe('SessionProvider startup', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    h.authCb = null;
+    h.openScope.mockReset();
+    h.syncAll.mockReset().mockResolvedValue(undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('gives up when openScope never resolves', async () => {
+    h.openScope.mockReturnValue(new Promise(() => {}));
+    await signIn();
+    expect(text('ready')).toBe('false');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(text('ready')).toBe('true');
+    expect(text('error')).toBe(MESSAGE);
+    expect(h.syncAll).not.toHaveBeenCalled();
+  });
+
+  it('reports a rejecting openScope', async () => {
+    h.openScope.mockRejectedValue(new Error('boom'));
+    await signIn();
+    expect(text('ready')).toBe('true');
+    expect(text('error')).toBe(MESSAGE);
+    expect(h.syncAll).not.toHaveBeenCalled();
+  });
+
+  it('syncs after a successful open', async () => {
+    h.openScope.mockResolvedValue(undefined);
+    await signIn();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(text('ready')).toBe('true');
+    expect(text('error')).toBe('');
+    expect(h.syncAll).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears the error on a later successful open', async () => {
+    h.openScope.mockReturnValue(new Promise(() => {}));
+    await signIn();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(text('error')).toBe(MESSAGE);
+    h.openScope.mockResolvedValue(undefined);
+    await act(async () => {
+      h.authCb!({ uid: 'u1' });
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(text('error')).toBe('');
+  });
+});
