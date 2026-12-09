@@ -38,7 +38,6 @@ import {
   DockPanel,
   DockPill,
   TickBox,
-  NowNotch,
   TodoBlock,
   TodoStep,
   TodoText,
@@ -801,7 +800,6 @@ function TimeGrid({
                     place={place}
                     past={lane.entry.end < now.getTime()}
                     touch={narrow}
-                    nowTop={isSameDay(day, now) ? (minutesOf(now) / 60) * hourHeight : null}
                     onTick={onTick}
                   />
                 );
@@ -815,7 +813,6 @@ function TimeGrid({
                   categories={categories}
                   place={place}
                   past={entry.end.getTime() < now.getTime()}
-                  now={isSameDay(day, now) ? now : null}
                   docked={docks.some((dock) => dock.id === entry.id)}
                 />
               );
@@ -847,22 +844,20 @@ function EventBlock({
   categories,
   place,
   past,
-  now,
   docked,
 }: {
   entry: AgendaEntry;
   categories: EventCategory[];
   place: { left: string; width: string };
   past: boolean;
-  now: Date | null;
   docked: boolean;
 }) {
   const startMinutes = minutesOf(entry.start);
   const spanMinutes = Math.min((entryEnd(entry) - entry.start.getTime()) / 60_000, 24 * 60 - startMinutes);
   const color = entryColour(entry, categories);
   const height = (spanMinutes / 60) * hourHeight - 2;
-  const nowMinutes = now ? minutesOf(now) : -1;
-  const holdsNow = nowMinutes >= startMinutes && nowMinutes < startMinutes + spanMinutes;
+  const note = entry.subtitle?.split('\n').map((line) => line.trim()).find(Boolean);
+  const stacked = height >= 48;
   const tint = hexToRgba(color, past ? 0.07 : 0.14);
   return (
     <div
@@ -876,11 +871,31 @@ function EventBlock({
         border: `1px solid ${hexToRgba(color, past ? 0.2 : 0.35)}`,
         color: past ? 'var(--c-ink-3)' : toneText(color),
       }}
-      title={entry.title}
+      title={note ? `${entry.title}\n${entry.subtitle}` : entry.title}
     >
-      <span className="block truncate font-semibold">{entry.title}</span>
+      {note && !stacked ? (
+        <div className="flex min-w-0 items-baseline">
+          <span className="min-w-0 truncate font-semibold" style={{ flex: '0 1 auto' }}>
+            {entry.title}
+          </span>
+          <span className="min-w-0 flex-1 basis-0 truncate whitespace-pre opacity-80">{` - ${note}`}</span>
+        </div>
+      ) : (
+        <span className="block truncate font-semibold">{entry.title}</span>
+      )}
+      {note && stacked && (
+        <span
+          className="block overflow-hidden text-[11.5px] leading-[1.35] opacity-80"
+          style={{
+            display: '-webkit-box',
+            WebkitBoxOrient: 'vertical',
+            WebkitLineClamp: Math.max(1, Math.floor((height - 32) / 15.5)),
+          }}
+        >
+          {note}
+        </span>
+      )}
       {past && <span className="sr-only">Ended</span>}
-      {holdsNow && <NowNotch top={(nowMinutes / 60) * hourHeight - (startMinutes / 60) * hourHeight} />}
     </div>
   );
 }
@@ -890,10 +905,10 @@ function NowLine({ now }: { now: Date }) {
     <div
       aria-hidden="true"
       data-testid="now-line"
-      className="pointer-events-none absolute right-0 left-0 z-[1] h-[2px] bg-[var(--c-danger,#fb7185)]"
+      className="pointer-events-none absolute right-0 left-0 z-[3] h-[2px] bg-[var(--c-danger,#fb7185)] shadow-[0_0_0_1px_var(--c-panel)]"
       style={{ top: (minutesOf(now) / 60) * hourHeight }}
     >
-      <span className="absolute -top-1 -left-[5px] size-2.5 rounded-full bg-[var(--c-danger,#fb7185)]" />
+      <span className="absolute -top-1 -left-[5px] size-2.5 rounded-full bg-[var(--c-danger,#fb7185)] shadow-[0_0_0_1px_var(--c-panel)]" />
     </div>
   );
 }

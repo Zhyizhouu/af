@@ -19,6 +19,7 @@ import { widgetCatalogFor } from './widgets/registry';
 import { useDashboardDrag } from './widgets/useDashboardDrag';
 import { useHeightPin, useRowResize } from './widgets/useDashboardResize';
 import { AgendaProvider } from './AgendaContext';
+import { NextSlip } from './upnext/NextSlip';
 import { WidgetFrame } from './widgets/WidgetFrame';
 import { WidgetPicker } from './widgets/WidgetPicker';
 import './dashboard.css';
@@ -66,22 +67,27 @@ export function DashboardScreen() {
         />
       </div>
       {view === 'desk' ? (
-        <ChunkErrorBoundary
-          message="The desk could not load."
-          fallbackLabel="Use widgets"
-          onFallback={() => choose('widgets')}
-          onRetry={() => setAttempt((n) => n + 1)}
-        >
-          <Suspense
-            fallback={
-              <p role="status" className="dash__loading">
-                Loading your desk
-              </p>
-            }
+        <>
+          <AgendaProvider>
+            <NextSlip variant="strip" />
+          </AgendaProvider>
+          <ChunkErrorBoundary
+            message="The desk could not load."
+            fallbackLabel="Use widgets"
+            onFallback={() => choose('widgets')}
+            onRetry={() => setAttempt((n) => n + 1)}
           >
-            <DeskView />
-          </Suspense>
-        </ChunkErrorBoundary>
+            <Suspense
+              fallback={
+                <p role="status" className="dash__loading">
+                  Loading your desk
+                </p>
+              }
+            >
+              <DeskView />
+            </Suspense>
+          </ChunkErrorBoundary>
+        </>
       ) : (
         <AgendaProvider>
           <DashboardGrid />

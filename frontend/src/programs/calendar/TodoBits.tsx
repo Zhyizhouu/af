@@ -9,17 +9,6 @@ import type { TodoWithStep } from '../todo/store';
  *  height, so the two must not drift apart. */
 export const todoMinHeight = 40;
 
-export function NowNotch({ top }: { top: number }) {
-  return (
-    <span
-      aria-hidden="true"
-      data-testid="now-notch"
-      className="pointer-events-none absolute left-0 h-[2px] w-1.5 bg-[var(--c-danger,#fb7185)]"
-      style={{ top: top - 1 }}
-    />
-  );
-}
-
 export const dashed = 'border border-dashed border-white/20';
 
 /**
@@ -93,7 +82,6 @@ export function TodoBlock({
   place,
   past,
   touch,
-  nowTop,
   onTick,
 }: {
   item: TodoWithStep;
@@ -101,10 +89,8 @@ export function TodoBlock({
   place: { left: string; width: string };
   past: boolean;
   touch: boolean;
-  nowTop: number | null;
   onTick: (id: string) => void;
 }) {
-  const holdsNow = nowTop !== null && nowTop >= top && nowTop < top + todoMinHeight;
   return (
     <div
       className={cn(
@@ -125,7 +111,6 @@ export function TodoBlock({
         <TodoText item={item} />
         <TodoStep item={item} />
       </span>
-      {holdsNow && <NowNotch top={nowTop - top} />}
     </div>
   );
 }

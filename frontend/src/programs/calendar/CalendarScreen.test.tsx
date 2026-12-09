@@ -310,53 +310,66 @@ describe('CalendarScreen now-line', () => {
     vi.useRealTimers();
   });
 
-  it('sits beneath event blocks and only the block holding now gets the notch', async () => {
+  const nowAt = (hour: number, minute = 0) => {
+    const now = new Date();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, minute));
+  };
+  const zOf = (element: HTMLElement) => Number(element.className.match(/z-\[(\d+)\]/)?.[1]);
+
+  it('draws the now-line above event and to-do blocks and renders no notch', async () => {
     await saveEvent({ title: 'Holds now', start: todoInstant(today, '13:00'), end: todoInstant(today, '15:00') });
-    await saveEvent({ title: 'Later block', start: todoInstant(today, '16:00'), end: todoInstant(today, '18:00') });
-    const now = new Date();
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.setSystemTime(new Date(now.getFullYear(), now.getMonth(), now.getDate(), 14, 0));
-    render(<CalendarScreen />);
-    fireEvent.click(screen.getByRole('button', { name: 'Day' }));
-
-    await screen.findByText('Later block');
-    const line = screen.getByTestId('now-line');
-    const block = screen.getByTitle('Holds now');
-    expect(Number(line.className.match(/z-\[(\d+)\]/)?.[1])).toBeLessThan(
-      Number(block.className.match(/z-\[(\d+)\]/)?.[1]),
-    );
-    expect(screen.getAllByTestId('now-notch')).toHaveLength(1);
-    expect(block.querySelector<HTMLElement>('[data-testid="now-notch"]')?.style.top).toBe('43px');
-    expect(screen.getByTitle('Later block').querySelector('[data-testid="now-notch"]')).toBeNull();
-  });
-
-  it('draws a to-do block above the now-line with a notch while it holds now', async () => {
     await addTodo('Holds now todo', today, { time: '14:00' });
-    const now = new Date();
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.setSystemTime(new Date(now.getFullYear(), now.getMonth(), now.getDate(), 14, 10));
+    nowAt(14, 10);
     render(<CalendarScreen />);
     fireEvent.click(screen.getByRole('button', { name: 'Day' }));
 
-    const block = await screen.findByTitle('Holds now todo');
+    const todoBlock = await screen.findByTitle('Holds now todo');
     const line = screen.getByTestId('now-line');
-    expect(Number(line.className.match(/z-\[(\d+)\]/)?.[1])).toBeLessThan(
-      Number(block.className.match(/z-\[(\d+)\]/)?.[1]),
-    );
-    const notch = block.querySelector<HTMLElement>('[data-testid="now-notch"]');
-    expect(parseFloat(notch?.style.top ?? 'NaN')).toBeCloseTo((10 / 60) * 44 - 1, 1);
+    expect(zOf(line)).toBeGreaterThan(zOf(screen.getByTitle('Holds now')));
+    expect(zOf(line)).toBeGreaterThan(zOf(todoBlock));
+    expect(screen.queryByTestId('now-notch')).toBeNull();
   });
 
-  it('gives a to-do no notch once now is 55 minutes past its time', async () => {
-    await addTodo('Past todo', today, { time: '14:00' });
-    const now = new Date();
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.setSystemTime(new Date(now.getFullYear(), now.getMonth(), now.getDate(), 14, 55));
+  it('shows only the first note line under the title of a tall event', async () => {
+    await saveEvent({
+      title: 'Tall note',
+      start: todoInstant(today, '13:00'),
+      end: todoInstant(today, '15:00'),
+      notes: 'Room 0712\nCollect phones',
+    });
     render(<CalendarScreen />);
     fireEvent.click(screen.getByRole('button', { name: 'Day' }));
 
-    const block = await screen.findByTitle('Past todo');
-    expect(block.querySelector('[data-testid="now-notch"]')).toBeNull();
+    const block = await screen.findByTitle(/^Tall note/);
+    expect(block.textContent).toContain('Room 0712');
+    expect(block.textContent).not.toContain('Collect phones');
+  });
+
+  it('puts the note after the title on one row in a short event', async () => {
+    await saveEvent({
+      title: 'Short note',
+      start: todoInstant(today, '13:00'),
+      end: todoInstant(today, '13:30'),
+      notes: 'Lab 721',
+    });
+    render(<CalendarScreen />);
+    fireEvent.click(screen.getByRole('button', { name: 'Day' }));
+
+    const block = await screen.findByTitle(/^Short note/);
+    const row = block.firstElementChild as HTMLElement;
+    expect(row.children).toHaveLength(2);
+    expect(row.children[0]?.textContent).toBe('Short note');
+    expect(row.children[1]?.textContent?.trimStart().startsWith('- Lab 721')).toBe(true);
+  });
+
+  it('renders no note span when the event has no notes', async () => {
+    await saveEvent({ title: 'No note', start: todoInstant(today, '13:00'), end: todoInstant(today, '15:00'), notes: '' });
+    render(<CalendarScreen />);
+    fireEvent.click(screen.getByRole('button', { name: 'Day' }));
+
+    const block = await screen.findByTitle('No note');
+    expect(block.querySelectorAll('span.opacity-80')).toHaveLength(0);
   });
 });
 
