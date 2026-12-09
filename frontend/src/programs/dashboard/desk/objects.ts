@@ -8,7 +8,6 @@ import {
   drawBoardLabel,
   drawCard,
   drawCardAlpha,
-  drawCassette,
   drawEnvelope,
   drawFolder,
   drawLedgerL,
@@ -16,7 +15,6 @@ import {
   drawNote,
   drawPlanner,
   drawQR,
-  drawRadio,
   drawSheet,
   drawStampTop,
   drawTab,
@@ -323,30 +321,6 @@ export function buildObjects(env: ObjectEnv): DeskObjects {
     scene.add(s);
   }
 
-  function buildRadio(): void {
-    const g = new THREE.Group();
-    g.add(rbox(1.7, 0.45, 1.0, mat('#2f3a36', 0.55, 0.1), 0.12, 0.04));
-    const t = mkTex(1.5, 0.8, 200, drawRadio, sigs.none);
-    g.add(decal(t, 0.452));
-    const kn = mat('#8d958f', 0.4, 0.4);
-    for (const z of [-0.15, 0.15]) {
-      const k = cyl(0.1, 0.1, kn, 20);
-      k.position.set(0.68, 0.5, z);
-      g.add(k);
-    }
-    const ant = cyl(0.014, 1.2, mat('#aeb4b0', 0.4, 0.5), 8);
-    ant.position.set(-0.55, 0.9, -0.3);
-    ant.rotation.z = -0.45;
-    g.add(ant);
-    register('ai', g);
-  }
-  function buildCassette(): void {
-    const g = new THREE.Group();
-    g.add(rbox(1.5, 0.1, 0.95, mat('#b9beb4', 0.5), 0.06, 0.02));
-    const t = mkTex(1.44, 0.88, 200, drawCassette, sigs.none);
-    g.add(decal(t, 0.102));
-    register('audio', g);
-  }
   function buildQR(): void {
     const g = new THREE.Group();
     g.add(rbox(1.3, 0.04, 1.3, tm('#f4f3ec', '#cfd2c9', 0.9), 0.04, 0.01));
@@ -432,8 +406,6 @@ export function buildObjects(env: ObjectEnv): DeskObjects {
   buildHabits();
   buildTasks();
   buildStamp();
-  buildRadio();
-  buildCassette();
   buildQR();
   buildLedger();
   buildPlanner();

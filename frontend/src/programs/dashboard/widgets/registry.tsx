@@ -54,7 +54,7 @@ const functionalWidgets: readonly DashboardWidget[] = [
  */
 export function widgetCatalogFor(admin: boolean): readonly DashboardWidget[] {
   const appWidgets: DashboardWidget[] = programs
-    .filter((program) => program.slug !== 'dashboard' && (!program.requiresAdmin || admin))
+    .filter((program) => program.slug !== 'dashboard' && !program.archived && (!program.requiresAdmin || admin))
     .map((program, index) => ({
       id: `app:${program.slug}`,
       label: program.name,

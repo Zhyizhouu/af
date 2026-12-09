@@ -3,17 +3,9 @@ import { Button } from '../components/ui/button';
 import { Monogram } from '../components/brand/Monogram';
 import { CursorGlow } from '../components/effects/CursorGlow';
 import { GlowScrollArea } from '../components/effects/GlowScrollArea';
+import { visiblePrograms } from './programs';
 
-const PROGRAM_PILLS = [
-  'Dashboard',
-  'Checklists',
-  'Calendar',
-  'Habits',
-  'Task Tracker',
-  'Audio Converter',
-  'AI',
-  'QR Generator',
-];
+const PROGRAM_PILLS = visiblePrograms(false).map((program) => program.name);
 
 export function Landing() {
   return (
@@ -137,7 +129,7 @@ export function Landing() {
             className="relative z-10 mt-2 flex flex-col items-center gap-5 px-4 pb-24"
           >
             <span className="text-xs font-medium uppercase tracking-[0.08em] text-subtle-foreground">
-              Eight programs, one account
+              {PROGRAM_PILLS.length} programs, one account
             </span>
             <div className="flex max-w-[1000px] flex-wrap justify-center gap-2.5 text-sm">
               {PROGRAM_PILLS.map((label) => (

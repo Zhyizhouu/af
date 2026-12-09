@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from '../../../app/session';
 import { entryFromEvent, entryFromSession, type AgendaEntry } from '../../../data/agenda';
 import { db } from '../../../data/db';
-import { convertApiBase } from '../../../data/runtimeConfig';
 import { listSessions, listItems, sessionLabel } from '../../checklists/store';
 import { listHabits, readDays } from '../../habits/store';
 import { goalProgress, goalStatus, listGoals, type GoalContext } from '../../../data/goals';
@@ -138,7 +137,6 @@ export function useDeskModel(now: Date): { model: DeskModel | null; error: strin
 
   const model = useMemo(() => {
     if (!loaded) return null;
-    const base = convertApiBase() !== '';
     const { recent, goals, ...rest } = loaded;
     const stepsByTask = new Map(loaded.tasks.map((task) => [task.id, { done: task.done, total: task.total }]));
     return buildDeskModel({
@@ -147,7 +145,6 @@ export function useDeskModel(now: Date): { model: DeskModel | null; error: strin
       missedTodos: countMissed(recent, weekStartKey(dayKey), at),
       ledger,
       goals: deskGoals(goals, { now: at, habitDays: loaded.habitDays, stepsByTask }),
-      servers: { ai: base, audio: base },
     });
   }, [loaded, at, ledger, dayKey]);
 

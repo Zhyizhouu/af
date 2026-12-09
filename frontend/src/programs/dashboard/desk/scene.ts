@@ -25,14 +25,14 @@ type Id = DeskObjectId;
 type Vec3 = [number, number, number];
 
 const INLINE: Partial<Record<Id, true>> = { ledger: true, planner: true, timesheet: true, review: true };
-const SCALE: Partial<Record<Id, number>> = { audio: 0.8, qr: 0.8 };
+const SCALE: Partial<Record<Id, number>> = { qr: 0.8 };
 const LAND: Record<Id, Vec3> = {
   calendar: [0.4, 0.4, 0], checklist: [-4.9, -2.3, 2], todo: [-3.9, 1.2, -3], ledger: [-4.9, 4.4, 0], planner: [0.4, -4.4, 0], review: [3.5, -3.9, -8],
-  habits: [5.9, -2.4, -2], tasks: [5.9, 0.2, 1.5], timesheet: [5.7, 3.2, -4], stamp: [3.0, 5.0, 0], ai: [6.3, 5.0, -3], audio: [-0.7, 4.9, 3], qr: [0.9, 5.0, -4],
+  habits: [5.9, -2.4, -2], tasks: [5.9, 0.2, 1.5], timesheet: [5.7, 3.2, -4], stamp: [3.0, 5.0, 0], qr: [0.9, 5.0, -4],
 };
 const PORT: Record<Id, Vec3> = {
   planner: [-0.6, -8.6, 0], review: [2.9, -8.2, -8], habits: [-1.75, -6.4, 0], tasks: [1.85, -6.4, 0], calendar: [0, -1.6, 0], checklist: [-2.0, 4.3, 2],
-  todo: [1.5, 3.2, -3], timesheet: [1.6, 5.6, -3], ledger: [0, 9.4, 0], stamp: [-2.9, 12.8, 0], qr: [-1.2, 12.8, -4], audio: [0.5, 12.8, 3], ai: [2.7, 12.8, -3],
+  todo: [1.5, 3.2, -3], timesheet: [1.6, 5.6, -3], ledger: [0, 9.4, 0], stamp: [-2.9, 12.8, 0], qr: [-1.2, 12.8, -4],
 };
 const BLT_TOP = 0.094;
 const GRAIN = 512;

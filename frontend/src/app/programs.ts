@@ -20,6 +20,11 @@ export interface Program {
   readonly requiresAdmin?: boolean;
   /** Wide programs want the room; reading-width ones do not. */
   readonly wide: boolean;
+  /**
+   * Kept in the code but offered nowhere: not in the nav, gallery, split picker,
+   * Profile or routes. Flip it off to bring the program back.
+   */
+  readonly archived?: boolean;
 }
 
 export const programs: readonly Program[] = [
@@ -32,8 +37,8 @@ export const programs: readonly Program[] = [
   { slug: 'calendar', name: 'Calendar', mark: '▦', requiresAuth: true, wide: true },
   { slug: 'habits', name: 'Habits', mark: '◈', requiresAuth: true, wide: false },
   { slug: 'tasks', name: 'Task Tracker', mark: '◆', requiresAuth: true, wide: true },
-  { slug: 'audio', name: 'Audio Converter', mark: '♪', requiresAuth: true, wide: false },
-  { slug: 'ai', name: 'AI', mark: '✦', requiresAuth: true, wide: false },
+  { slug: 'audio', name: 'Audio Converter', mark: '♪', requiresAuth: true, wide: false, archived: true },
+  { slug: 'ai', name: 'AI', mark: '✦', requiresAuth: true, wide: false, archived: true },
   { slug: 'qr', name: 'QR Generator', mark: '▣', requiresAuth: true, wide: false },
 ];
 
@@ -58,7 +63,8 @@ export const visiblePrograms = (
   hidden: ReadonlySet<string> | readonly string[] = [],
 ): readonly Program[] => {
   const hiddenSet = hidden instanceof Set ? hidden : new Set(hidden);
-  const gated = admin ? programs : programs.filter((program) => !program.requiresAdmin);
+  const live = programs.filter((program) => !program.archived);
+  const gated = admin ? live : live.filter((program) => !program.requiresAdmin);
   const chosen = gated.filter((program) => !hiddenSet.has(program.slug));
   return chosen.length > 0 ? chosen : gated;
 };

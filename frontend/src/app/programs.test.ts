@@ -9,13 +9,28 @@ import { programBySlug, programs, visiblePrograms } from './programs';
  */
 describe('visiblePrograms', () => {
   it('gives an admin everything', () => {
-    expect(visiblePrograms(true)).toEqual(programs);
+    expect(visiblePrograms(true)).toEqual(programs.filter((p) => !p.archived));
   });
 
   it('hides admin-only programs from everybody else', () => {
     const visible = visiblePrograms(false);
     expect(visible.every((program) => !program.requiresAdmin)).toBe(true);
-    expect(visible).toHaveLength(programs.filter((p) => !p.requiresAdmin).length);
+    expect(visible).toHaveLength(programs.filter((p) => !p.requiresAdmin && !p.archived).length);
+  });
+
+  it('never offers an archived program', () => {
+    for (const admin of [true, false]) {
+      const slugs = visiblePrograms(admin).map((program) => program.slug);
+      expect(slugs).not.toContain('ai');
+      expect(slugs).not.toContain('audio');
+    }
+  });
+
+  it('falls back to the non-archived list when everything is hidden', () => {
+    const live = programs.filter((program) => !program.archived);
+    const all = programs.map((program) => program.slug);
+    expect(visiblePrograms(false, all)).toEqual(live.filter((program) => !program.requiresAdmin));
+    expect(visiblePrograms(true, all)).toEqual(live);
   });
 
   // The default route is available[0]. A shell that filtered the list but
@@ -29,7 +44,7 @@ describe('visiblePrograms', () => {
   // Filtering is by flag, never by a hardcoded list of slugs, so adding a
   // program cannot leave this behind.
   it('is driven by the flag, not by a slug list', () => {
-    const flagged = programs.filter((program) => program.requiresAdmin);
+    const flagged = programs.filter((program) => program.requiresAdmin || program.archived);
     const hidden = programs.filter(
       (program) => !visiblePrograms(false).some((v) => v.slug === program.slug),
     );

@@ -44,7 +44,6 @@ const model = buildDeskModel({
   checklist: null,
   ledger: defaultLedgerSettings,
   goals: [],
-  servers: { ai: true, audio: true },
 });
 
 vi.mock('./useDeskModel', () => ({

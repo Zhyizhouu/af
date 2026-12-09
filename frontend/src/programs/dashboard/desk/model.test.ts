@@ -53,7 +53,6 @@ const inputs = (over: Partial<DeskInputs> = {}): DeskInputs => ({
   checklist: null,
   ledger: defaultLedgerSettings,
   goals: [],
-  servers: { ai: true, audio: true },
   ...over,
 });
 
@@ -255,7 +254,6 @@ describe('labels and dates', () => {
     const m = buildDeskModel(
       inputs({
         missedTodos: 1,
-        servers: { ai: true, audio: false },
         checklist: { title: 'x', done: 31, total: 86 },
         tasks: [
           { id: 't1', title: 'a', status: 'Doing', done: 1, total: 3 },
@@ -264,7 +262,7 @@ describe('labels and dates', () => {
         agenda: [entry({ id: 'class', start: jak('2026-11-30T09:00:00'), end: jak('2026-11-30T10:00:00') })],
       }),
     );
-    const ids: DeskObjectId[] = ['calendar', 'checklist', 'todo', 'habits', 'tasks', 'stamp', 'ai', 'audio', 'qr', 'ledger', 'planner', 'timesheet', 'review'];
+    const ids: DeskObjectId[] = ['calendar', 'checklist', 'todo', 'habits', 'tasks', 'stamp', 'qr', 'ledger', 'planner', 'timesheet', 'review'];
     for (const id of ids) {
       expect(m.labels[id].title).not.toBe('');
       expect(m.labels[id].line).not.toBe('');
@@ -277,8 +275,6 @@ describe('labels and dates', () => {
     expect(m.labels.tasks.line).toBe('1 active');
     expect(m.labels.timesheet.line).toBe('1h of 1h signed');
     expect(m.labels.review.line).toBe('1 missed this week');
-    expect(m.labels.ai.line).toBe('Ready');
-    expect(m.labels.audio.line).toBe('Not configured');
     expect(buildDeskModel(inputs()).labels.checklist.line).toBe('No session today');
   });
 });

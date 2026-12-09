@@ -40,7 +40,6 @@ export interface DeskInputs {
   checklist: DeskChecklist | null;
   ledger: LedgerSettings;
   goals: readonly DeskGoal[];
-  servers: { ai: boolean; audio: boolean };
 }
 
 const MINUTE_MS = 60 * 1000;
@@ -215,7 +214,7 @@ function buildLedger(inputs: DeskInputs) {
 }
 
 export function buildDeskModel(inputs: DeskInputs): DeskModel {
-  const { now, goals, servers } = inputs;
+  const { now, goals } = inputs;
   const dayKey = jakartaDayKey(now);
   const today = dayFromKey(dayKey);
   const rows = buildRows(inputs, dayKey);
@@ -252,8 +251,6 @@ export function buildDeskModel(inputs: DeskInputs): DeskModel {
       `${formatDuration(plan.signedMinutes)} of ${formatDuration(plan.plannedMinutes)} signed`,
     ),
     review: label('Weekly review', todos.missed === 0 ? 'Nothing missed' : `${todos.missed} missed this week`),
-    ai: label('AI', servers.ai ? 'Ready' : 'Not configured'),
-    audio: label('Audio Converter', servers.audio ? 'Ready' : 'Not configured'),
     stamp: label('Stamp', 'Open the calendar, then click a to-do to stamp it'),
     qr: label('QR Generator', 'Make a QR code'),
   };
@@ -273,7 +270,6 @@ export function buildDeskModel(inputs: DeskInputs): DeskModel {
     ledger,
     plan,
     goals: [...goals],
-    servers,
     labels,
   };
 }

@@ -600,14 +600,6 @@ function PanelBody({ id, model, run, write, onOpenObject, onOpenCalendar }: Pane
       const week = weekStartKey(model.dayKey);
       return <Review key={week} model={model} week={week} />;
     }
-    case 'ai':
-    case 'audio':
-      return (
-        <div className="desk-panel-stack">
-          <p className="desk-panel-line">{model.labels[id].line}</p>
-          <OpenLink slug={id} label={id === 'ai' ? 'Open AI' : 'Open Audio Converter'} />
-        </div>
-      );
     case 'qr':
       return (
         <div className="desk-panel-stack">

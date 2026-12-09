@@ -411,60 +411,6 @@ export const drawTab: Painter = (c, w, h, _m, P) => {
   txt(c, 'Task Tracker', w / 2, h * 0.68, font(700, 30, P.sans), 'rgba(30,24,10,0.8)', 'center');
 };
 
-export const drawRadio: Painter = (c, w, h, _m, P) => {
-  c.fillStyle = P.dark ? '#b9bdb0' : '#d4d7cb';
-  c.fillRect(0, 0, w, h);
-  c.fillStyle = 'rgba(20,28,25,0.62)';
-  for (let i = 0; i < 8; i++) {
-    rr(c, 16, 18 + i * 16, 110, 7, 3.5);
-    c.fill();
-  }
-  c.fillStyle = '#2b3631';
-  rr(c, 146, 18, 92, 54, 5);
-  c.fill();
-  c.strokeStyle = 'rgba(230,236,232,0.7)';
-  c.lineWidth = 2;
-  for (let i = 0; i < 9; i++) {
-    c.beginPath();
-    c.moveTo(156 + i * 9.5, 52);
-    c.lineTo(156 + i * 9.5, i % 2 ? 44 : 38);
-    c.stroke();
-  }
-  c.strokeStyle = '#9ad0b4';
-  c.lineWidth = 3;
-  c.beginPath();
-  c.moveTo(196, 24);
-  c.lineTo(196, 66);
-  c.stroke();
-  txt(c, 'AI', 146, 124, font(800, 46, P.sans), '#1b211f');
-};
-
-export const drawCassette: Painter = (c, w, h, _m, P) => {
-  c.fillStyle = P.dark ? '#a4a99f' : '#b9beb4';
-  c.fillRect(0, 0, w, h);
-  c.fillStyle = P.dark ? '#d8dbd1' : '#f1f0e8';
-  rr(c, 26, 14, w - 52, 82, 5);
-  c.fill();
-  txt(c, 'Audio Converter', w / 2, 62, font(700, 26, P.sans), '#171b1a', 'center');
-  c.fillStyle = '#272f2b';
-  rr(c, 62, 108, w - 124, 52, 26);
-  c.fill();
-  for (const x of [112, 176]) {
-    c.strokeStyle = '#e8ece8';
-    c.lineWidth = 3;
-    c.beginPath();
-    c.arc(x, 134, 17, 0, Math.PI * 2);
-    c.stroke();
-    for (let i = 0; i < 6; i++) {
-      const a = (i * Math.PI) / 3;
-      c.beginPath();
-      c.moveTo(x + Math.cos(a) * 6, 134 + Math.sin(a) * 6);
-      c.lineTo(x + Math.cos(a) * 14, 134 + Math.sin(a) * 14);
-      c.stroke();
-    }
-  }
-};
-
 export const drawQR: Painter = (c, w, h, _m, P) => {
   c.fillStyle = P.paper;
   c.fillRect(0, 0, w, h);

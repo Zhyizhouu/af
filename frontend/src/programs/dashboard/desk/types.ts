@@ -8,7 +8,7 @@ export type { DeskSnapshot };
 /** Everything the Ledger Desk draws, computed once per data change by `buildDeskModel`. */
 
 export const DESK_OBJECTS = [
-  'calendar', 'checklist', 'todo', 'habits', 'tasks', 'ledger', 'planner', 'timesheet', 'review', 'stamp', 'ai', 'audio', 'qr',
+  'calendar', 'checklist', 'todo', 'habits', 'tasks', 'ledger', 'planner', 'timesheet', 'review', 'stamp', 'qr',
 ] as const;
 
 export type DeskObjectId = (typeof DESK_OBJECTS)[number];
@@ -106,7 +106,6 @@ export interface DeskModel {
   ledger: DeskLedger;
   plan: { plannedMinutes: number; signedMinutes: number };
   goals: DeskGoal[];
-  servers: { ai: boolean; audio: boolean };
   labels: Record<DeskObjectId, DeskLabel>;
 }
 

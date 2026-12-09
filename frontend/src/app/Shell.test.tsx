@@ -52,7 +52,7 @@ function renderAt(path: string) {
 describe('Shell', () => {
   it('renders a link for every visible program', () => {
     renderAt('/calendar');
-    for (const program of programs) {
+    for (const program of programs.filter((p) => !p.archived)) {
       expect(screen.getByRole('link', { name: new RegExp(program.name) })).toBeInTheDocument();
     }
   });
@@ -79,9 +79,24 @@ describe('Shell', () => {
     expect(screen.getByRole('button', { name: /is not a program here/ })).toBeInTheDocument();
   });
 
+  describe('archived programs', () => {
+    it('treats /ai and /audio like an unknown slug', () => {
+      for (const path of ['/ai', '/audio']) {
+        const { unmount } = renderAt(path);
+        expect(screen.getByRole('button', { name: /is not a program here/ })).toBeInTheDocument();
+        unmount();
+      }
+    });
+
+    it('drops an archived split target', () => {
+      renderAt('/calendar?split=ai');
+      expect(screen.queryByText('stub: AI')).not.toBeInTheDocument();
+    });
+  });
+
   describe('hidden programs', () => {
     beforeEach(() => {
-      session.hiddenPrograms = ['audio'];
+      session.hiddenPrograms = ['qr'];
     });
 
     afterEach(() => {
@@ -90,13 +105,13 @@ describe('Shell', () => {
 
     it('leaves a hidden program out of the nav bar', () => {
       renderAt('/calendar');
-      expect(screen.queryByRole('link', { name: /Audio Converter/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /QR Generator/ })).not.toBeInTheDocument();
     });
 
     it('still opens a hidden program by its URL', () => {
-      renderAt('/audio');
-      expect(screen.getByRole('heading', { level: 1, name: 'Audio Converter' })).toBeInTheDocument();
-      expect(screen.getByText('stub: Audio Converter')).toBeInTheDocument();
+      renderAt('/qr');
+      expect(screen.getByRole('heading', { level: 1, name: 'QR Generator' })).toBeInTheDocument();
+      expect(screen.getByText('stub: QR Generator')).toBeInTheDocument();
     });
   });
 

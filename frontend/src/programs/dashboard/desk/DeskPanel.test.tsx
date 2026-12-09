@@ -67,7 +67,6 @@ function model(over: Partial<DeskInputs> = {}): DeskModel {
     checklist: { title: 'Exam A', done: 2, total: 5 },
     ledger: defaultLedgerSettings,
     goals,
-    servers: { ai: true, audio: false },
     ...over,
   });
 }
@@ -411,8 +410,6 @@ describe('other panels', () => {
     ['todo', 'Open To-Do', '/todo'],
     ['habits', 'Open Habits', '/habits'],
     ['tasks', 'Open Task Tracker', '/tasks'],
-    ['ai', 'Open AI', '/ai'],
-    ['audio', 'Open Audio Converter', '/audio'],
     ['qr', 'Open QR Generator', '/qr'],
   ] as const)('%s links to %s', (id, label, path) => {
     view(id);
@@ -428,13 +425,7 @@ describe('other panels', () => {
     expect(screen.getByTestId('where').textContent).toBe('/');
   });
 
-  it('shows the ai label line and checklist progress', () => {
-    const ai = view('ai');
-    expect(screen.getByText(model().labels.ai.line)).toBeTruthy();
-    ai.unmount();
-    const first = view('audio');
-    expect(screen.getByText('Not configured')).toBeTruthy();
-    first.unmount();
+  it('shows checklist progress', () => {
     view('checklist');
     expect(screen.getByText('2 of 5 checked')).toBeTruthy();
   });

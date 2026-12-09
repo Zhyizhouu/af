@@ -341,7 +341,7 @@ function DisplayedAppsPanel({
         Choose which applications show in the nav bar, the dashboard, and the split picker.
       </p>
       <ul className="flex flex-col gap-1">
-        {programs.map((program) => {
+        {programs.filter((program) => !program.archived).map((program) => {
           const checked = !hidden.has(program.slug);
           const id = `prf-app-${program.slug}`;
           return (
