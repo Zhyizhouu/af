@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultLedgerSettings } from '../../../data/ledger';
+import { toggleHabit, todayKey } from '../../habits/store';
 import { toggleTodo } from '../../todo/store';
 import { buildDeskModel } from './model';
 import type { DeskSceneOptions } from './types';
@@ -88,6 +89,7 @@ vi.mock('../../../app/transition/bridge', () => {
   };
 });
 vi.mock('../../todo/store', () => ({ toggleTodo: vi.fn(async () => {}) }));
+vi.mock('../../habits/store', () => ({ toggleHabit: vi.fn(async () => {}), todayKey: vi.fn(() => '2026-11-30') }));
 
 const keyLabel = `${model.labels.todo.title}, ${model.labels.todo.line}`;
 
@@ -152,6 +154,16 @@ describe('DeskView', () => {
     scene.options?.onStampRow('todo-1');
     await waitFor(() => expect(hook.calls).toEqual(['action', 'reload', 'sync']));
     expect(toggleTodo).toHaveBeenCalledWith('todo-1');
+  });
+
+  it('toggles today for a habit through the store, then reloads and syncs', async () => {
+    await mounted();
+    vi.mocked(toggleHabit).mockImplementationOnce(async () => {
+      hook.calls.push('action');
+    });
+    scene.options?.onToggleHabit('h1');
+    await waitFor(() => expect(hook.calls).toEqual(['action', 'reload', 'sync']));
+    expect(toggleHabit).toHaveBeenCalledWith('h1', todayKey());
   });
 
   it('runs panel writes as action, reload, sync', async () => {

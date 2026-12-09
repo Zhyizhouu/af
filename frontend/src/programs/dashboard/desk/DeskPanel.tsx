@@ -6,6 +6,7 @@ import { Input } from '../../../components/ui/input';
 import { db } from '../../../data/db';
 import { bumpGoalCount, deleteGoal, saveGoal } from '../../../data/goals';
 import { addDaysToKey, dayFromKey, jakartaClock, jakartaDayKey, jakartaOffsetMs, weekStartKey } from '../../habits/time';
+import { toggleHabit, todayKey } from '../../habits/store';
 import { toggleTodo } from '../../todo/store';
 import { formatDuration, oneDecimal } from './model';
 import type { DeskGoal, DeskModel, DeskObjectId, DeskRow } from './types';
@@ -63,7 +64,7 @@ function RowList({ rows, stamps, run }: { rows: DeskRow[]; stamps: boolean; run:
   );
 }
 
-function HabitsGrid({ model }: { model: DeskModel }): JSX.Element {
+function HabitsGrid({ model, run }: { model: DeskModel; run: Run }): JSX.Element {
   if (model.habits.length === 0) return <p className="desk-panel-muted">No habits yet.</p>;
   return (
     <div className="desk-panel-habits" role="table" aria-label="Habits this week">
@@ -80,17 +81,32 @@ function HabitsGrid({ model }: { model: DeskModel }): JSX.Element {
           <span role="rowheader" className="desk-panel-habitname">
             {habit.name}
           </span>
-          {habit.week.map((cell, i) => (
-            <span
-              key={i}
-              role="cell"
-              className="desk-panel-cell"
-              data-state={cell === 1 ? 'done' : cell === 0 ? 'missed' : i === 6 ? 'open' : 'before'}
-              aria-label={cell === 1 ? 'Done' : cell === 0 ? 'Missed' : i === 6 ? 'Open' : 'Before start'}
-            >
-              {cell === 1 ? '✓' : ''}
-            </span>
-          ))}
+          {habit.week.map((cell, i) =>
+            i === 6 ? (
+              <button
+                key={i}
+                type="button"
+                role="cell"
+                className="desk-panel-cell desk-panel-cell-today"
+                data-state={cell === 1 ? 'done' : cell === 0 ? 'missed' : 'open'}
+                aria-pressed={cell === 1}
+                aria-label={`${habit.name}, today, ${cell === 1 ? 'done' : 'not done'}`}
+                onClick={() => void run(() => toggleHabit(habit.id, todayKey()))}
+              >
+                {cell === 1 ? '✓' : ''}
+              </button>
+            ) : (
+              <span
+                key={i}
+                role="cell"
+                className="desk-panel-cell"
+                data-state={cell === 1 ? 'done' : cell === 0 ? 'missed' : i === 6 ? 'open' : 'before'}
+                aria-label={cell === 1 ? 'Done' : cell === 0 ? 'Missed' : i === 6 ? 'Open' : 'Before start'}
+              >
+                {cell === 1 ? '✓' : ''}
+              </span>
+            ),
+          )}
         </div>
       ))}
     </div>
@@ -551,7 +567,7 @@ function PanelBody({ id, model, run, write, onOpenObject, onOpenCalendar }: Pane
     case 'habits':
       return (
         <div className="desk-panel-stack">
-          <HabitsGrid model={model} />
+          <HabitsGrid model={model} run={run} />
           <OpenLink slug="habits" label="Open Habits" />
         </div>
       );

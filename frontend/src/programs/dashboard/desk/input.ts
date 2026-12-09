@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { blotterRowAt, blotterWindow } from './textures';
+import { blotterRowAt, blotterWindow, habitRowAt } from './textures';
 import type { DeskModel, DeskObjectId, DeskSceneOptions } from './types';
 
 type Id = DeskObjectId;
@@ -18,11 +18,12 @@ export interface InputEnv {
   getFocusKey: () => Id | null;
   setHover: (k: Id | null) => void;
   stampRow: (i: number) => Promise<void>;
+  setHabitRow: (row: number | null) => void;
   onRestored: () => void;
 }
 
 export function attachInput(env: InputEnv): { cancel: () => void } {
-  const { cvs, win, camera, signal, pickables, meta, options, getModel, isDead, getHoverKey, getFocusKey, setHover, stampRow, onRestored } = env;
+  const { cvs, win, camera, signal, pickables, meta, options, getModel, isDead, getHoverKey, getFocusKey, setHover, stampRow, setHabitRow, onRestored } = env;
   let ptype = 'mouse';
   const ray = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
@@ -47,7 +48,13 @@ export function attachInput(env: InputEnv): { cancel: () => void } {
       const ev = moveEv;
       moveEv = null;
       if (isDead() || !ev || !getModel()) return;
-      setHover(keyOf(pick(ev))?.key ?? null);
+      const h = pick(ev);
+      const info = keyOf(h);
+      setHover(info?.key ?? null);
+      if (getFocusKey() === 'habits') {
+        const m = getModel();
+        setHabitRow(m && h?.uv && info?.key === 'habits' && info.face ? habitRowAt(1 - h.uv.y, m.habits.length) : null);
+      }
     });
   };
   const onLeave = (): void => {
@@ -71,6 +78,12 @@ export function attachInput(env: InputEnv): { cancel: () => void } {
       if (row === null || !r) return;
       if (r.stampable) void stampRow(row);
       else options.onOpen('calendar');
+      return;
+    }
+    if (getFocusKey() === 'habits' && k === 'habits' && info.face) {
+      const row = h.uv ? habitRowAt(1 - h.uv.y, model.habits.length) : null;
+      const hb = row === null ? undefined : model.habits[row];
+      if (hb) options.onToggleHabit(hb.id);
       return;
     }
     if (ptype === 'touch' && getHoverKey() !== k) {

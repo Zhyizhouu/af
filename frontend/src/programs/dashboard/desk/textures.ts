@@ -342,6 +342,22 @@ export const drawNote: Painter = (c, w, h, m, P) => {
 const HABIT_ROWS = 4;
 const habitY = (r: number): number => 146 + r * 64;
 const habitX = (i: number): number => 288 + i * 56;
+const HABIT_ROWH = 64;
+const HABIT_TOP = habitY(0) - HABIT_ROWH / 2;
+const HABIT_TEXTURE_H = 420;
+
+export interface HabitUi {
+  hoverCard: boolean;
+  focused: boolean;
+  hoverRow: number | null;
+}
+export const habitUi: HabitUi = { hoverCard: false, focused: false, hoverRow: null };
+
+/** v is the texture V coordinate counted from the top, 0..1. Returns the habit row index, or null outside the visible rows. */
+export function habitRowAt(v: number, count: number): number | null {
+  const i = Math.floor((v * HABIT_TEXTURE_H - HABIT_TOP) / HABIT_ROWH);
+  return i >= 0 && i < Math.min(count, HABIT_ROWS) ? i : null;
+}
 
 export const drawCard: Painter = (c, w, h, m, P) => {
   c.fillStyle = P.card;
@@ -349,6 +365,19 @@ export const drawCard: Painter = (c, w, h, m, P) => {
   c.strokeStyle = 'rgba(0,0,0,0.18)';
   c.lineWidth = 2;
   c.strokeRect(6, 6, w - 12, h - 12);
+  const rows = Math.min(m.habits.length, HABIT_ROWS);
+  if ((habitUi.hoverCard || habitUi.focused) && rows > 0) {
+    c.fillStyle = hexA(P.sage, 0.12);
+    c.fillRect(habitX(6) - 28, HABIT_TOP, 56, rows * HABIT_ROWH);
+  }
+  if (habitUi.focused && habitUi.hoverRow !== null && habitUi.hoverRow < rows) {
+    c.fillStyle = hexA(P.sage, 0.08);
+    c.fillRect(24, HABIT_TOP + habitUi.hoverRow * HABIT_ROWH, w - 48, HABIT_ROWH);
+    c.strokeStyle = P.sage;
+    c.lineWidth = 1.5;
+    rr(c, habitX(6) - 15, habitY(habitUi.hoverRow) - 22, 30, 44, 5);
+    c.stroke();
+  }
   txt(c, 'Habits', 30, 58, font(700, 34, P.sans), P.ink);
   m.habitDayLabels.slice(0, 7).forEach((d, i) => txt(c, d, habitX(i), 96, font(600, 17, P.mono), P.ink2, 'center'));
   m.habits.slice(0, HABIT_ROWS).forEach((hb, r) => {
@@ -612,7 +641,8 @@ export const sigs = {
   blotter: (m: DeskModel): string => [m.dateLabel, fmtTime(m.now), m.rows.map(rowKey).join('|')].join('#'),
   sheet: (m: DeskModel): string => (m.checklist ? [m.checklist.title, m.checklist.done, m.checklist.total].join('~') : '-'),
   note: (m: DeskModel): string => [m.todos.next ? m.todos.next.time + m.todos.next.title : '-', m.todos.missed].join('#'),
-  habits: (m: DeskModel): string => m.habitDayLabels.join(',') + '#' + m.habits.map((h) => h.name + ':' + h.week.join('')).join('|'),
+  habits: (m: DeskModel): string =>
+    m.habitDayLabels.join(',') + '#' + m.habits.map((h) => h.name + ':' + h.week.join('')).join('|') + '#' + [habitUi.hoverCard ? 1 : 0, habitUi.focused ? 1 : 0, habitUi.hoverRow ?? '-'].join(''),
   tasks: (m: DeskModel): string => m.tasks.map((t) => [t.title, t.status, t.done, t.total].join('~')).join('|'),
   ledgerL: (m: DeskModel): string => [m.ledger.monthLabel, m.ledger.totalLoggedHours, m.ledger.rows.map((e) => [e.id, e.date.getTime(), e.title, e.hours, e.logged ? 1 : 0].join('~')).join('|')].join('#'),
   ledgerR: (m: DeskModel): string => [m.ledger.loggedHours.proctor, m.ledger.loggedHours.ta, m.ledger.payLine].join('#'),

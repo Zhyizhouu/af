@@ -113,6 +113,7 @@ export interface DeskSceneOptions {
   reducedMotion: boolean;
   onOpen: (id: DeskObjectId) => void;
   onStampRow: (rowId: string) => void;
+  onToggleHabit: (habitId: string) => void;
   onHover?: (id: DeskObjectId | null) => void;
 }
 

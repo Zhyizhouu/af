@@ -25,6 +25,10 @@
 .desk-panel-cell[data-state='done'] { background: var(--c-accent); border-color: var(--c-accent); }
 .desk-panel-cell[data-state='missed'] { background: transparent; border-color: var(--c-line-strong); }
 .desk-panel-cell[data-state='open'] { border-style: dashed; }
+.desk-panel-cell-today { padding: 0; background: transparent; font: inherit; cursor: pointer; }
+.desk-panel-cell-today:hover { background: color-mix(in srgb, var(--c-accent) 12%, transparent); }
+.desk-panel-cell-today:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; }
+.desk-panel-cell-today[data-state='done'], .desk-panel-cell-today[data-state='done']:hover { background: var(--c-accent); }
 .desk-panel-cell[data-state='before'] { border-color: transparent; }
 .desk-panel-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .desk-panel-table th { text-align: left; color: var(--c-ink-3); font-weight: 500; padding: 4px 6px; border-bottom: 1px solid var(--c-line-strong); }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSession } from '../../../app/session';
 import { currentDesk, registerDesk, requestCalendarEnter, type DeskBridge } from '../../../app/transition/bridge';
 import { prefersReducedMotion } from '../../../lib/motion';
+import { toggleHabit, todayKey } from '../../habits/store';
 import { toggleTodo } from '../../todo/store';
 import { DeskPanel } from './DeskPanel';
 import { useDeskModel } from './useDeskModel';
@@ -90,6 +91,13 @@ function DeskStage({ onRetry }: { onRetry: () => void }) {
             setSaveFailed(false);
             writeRef.current(() => toggleTodo(rowId)).catch((cause: unknown) => {
               console.error('Desk stamp failed', cause);
+              setSaveFailed(true);
+            });
+          },
+          onToggleHabit: (habitId) => {
+            setSaveFailed(false);
+            writeRef.current(() => toggleHabit(habitId, todayKey())).catch((cause: unknown) => {
+              console.error('Desk habit toggle failed', cause);
               setSaveFailed(true);
             });
           },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { drawBlotter, paletteFor, rowInk, BLOTTER_CX, BLOTTER_ROWS, BLOTTER_TIME_X, nowLineSpans, blotterRowAt, blotterWindow, nowY, ROW0, ROWH, BLOTTER_H } from './textures';
+import { drawBlotter, paletteFor, rowInk, BLOTTER_CX, BLOTTER_ROWS, BLOTTER_TIME_X, nowLineSpans, blotterRowAt, blotterWindow, nowY, ROW0, ROWH, BLOTTER_H, habitRowAt, habitUi, sigs } from './textures';
 import type { DeskModel, DeskRow, RowStatus } from './types';
 
 const mk = (statuses: RowStatus[]): DeskRow[] =>
@@ -136,5 +136,39 @@ describe('ended rows', () => {
     const model = { rows: mk(['ended', 'now']), dateLabel: 'x', now: new Date(1800000) } as unknown as DeskModel;
     drawBlotter(ctx, 1000, BLOTTER_H, model, paletteFor(false));
     expect(Math.min(...alphas, 1)).toBe(1);
+  });
+});
+
+describe('habitRowAt', () => {
+  it('maps the card rows from the top and ignores the header and the tail', () => {
+    expect(habitRowAt(115 / 420, 6)).toBe(0);
+    expect(habitRowAt(145 / 420, 6)).toBe(0);
+    expect(habitRowAt(180 / 420, 6)).toBe(1);
+    expect(habitRowAt(369 / 420, 6)).toBe(3);
+  });
+
+  it('is null in the header, below the visible rows and beyond the habit count', () => {
+    expect(habitRowAt(96 / 420, 6)).toBeNull();
+    expect(habitRowAt(371 / 420, 6)).toBeNull();
+    expect(habitRowAt(180 / 420, 1)).toBeNull();
+    expect(habitRowAt(0, 6)).toBeNull();
+  });
+});
+
+describe('habits signature', () => {
+  const m = { habitDayLabels: ['a'], habits: [{ id: 'h', name: 'Run', week: [1, null] }] } as unknown as DeskModel;
+
+  it('changes with the hover state', () => {
+    const base = sigs.habits(m);
+    habitUi.hoverCard = true;
+    const card = sigs.habits(m);
+    habitUi.focused = true;
+    const focused = sigs.habits(m);
+    habitUi.hoverRow = 0;
+    const row = sigs.habits(m);
+    habitUi.hoverCard = habitUi.focused = false;
+    habitUi.hoverRow = null;
+    expect(new Set([base, card, focused, row]).size).toBe(4);
+    expect(sigs.habits(m)).toBe(base);
   });
 });

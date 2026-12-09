@@ -13,6 +13,7 @@ import {
   drawDeskGrain,
   paletteFor,
 } from './textures';
+import { habitUi } from './textures';
 import { takeSnapshot } from './sceneGuards';
 import { boxCorners, frameFor, type CamState } from './camera';
 import { createTweens, easeIO } from './tween';
@@ -381,9 +382,20 @@ function buildDesk(host: HTMLElement, options: DeskSceneOptions, res: Res): Desk
     for (const k of DESK_OBJECTS) OBJ[k].tgt = k === hoverKey && k !== focusKey ? 0.04 : 0;
     request();
   }
+  function syncHabitUi(row: number | null = habitUi.hoverRow): void {
+    const focused = focusKey === 'habits';
+    habitUi.hoverCard = hoverKey === 'habits';
+    habitUi.focused = focused;
+    habitUi.hoverRow = focused ? row : null;
+    if (paintAll(false)) request();
+  }
+  function setHabitRow(row: number | null): void {
+    if (habitUi.hoverRow !== row) syncHabitUi(row);
+  }
   function setHover(k: Id | null): void {
     if (hoverKey === k) return;
     hoverKey = k;
+    syncHabitUi();
     cvs.style.cursor = k ? 'pointer' : 'default';
     refreshLifts();
     options.onHover?.(k);
@@ -443,6 +455,7 @@ function buildDesk(host: HTMLElement, options: DeskSceneOptions, res: Res): Desk
     getFocusKey: () => focusKey,
     setHover,
     stampRow,
+    setHabitRow,
     onRestored: () => {
       if (dead) return;
       paintAll(true);
@@ -508,6 +521,7 @@ function buildDesk(host: HTMLElement, options: DeskSceneOptions, res: Res): Desk
     focus(id: Id | null): Promise<void> {
       if (dead) return Promise.resolve();
       focusKey = id;
+      syncHabitUi();
       if (id === null || hoverKey === id) setHover(null);
       refreshLifts();
       return laidOut ? goCam(id) : Promise.resolve();
@@ -547,6 +561,8 @@ function buildDesk(host: HTMLElement, options: DeskSceneOptions, res: Res): Desk
     destroy(): void {
       if (dead) return;
       dead = true;
+      habitUi.hoverCard = habitUi.focused = false;
+      habitUi.hoverRow = null;
       if (raf) win.cancelAnimationFrame(raf);
       raf = 0;
       input.cancel();

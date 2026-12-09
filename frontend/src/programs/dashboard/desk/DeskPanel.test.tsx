@@ -7,12 +7,14 @@ import type { TodoItemRow } from '../../../data/db';
 import { db } from '../../../data/db';
 import { defaultLedgerSettings } from '../../../data/ledger';
 import { bumpGoalCount, deleteGoal, saveGoal } from '../../../data/goals';
+import { toggleHabit } from '../../habits/store';
 import { toggleTodo } from '../../todo/store';
 import { DeskPanel } from './DeskPanel';
 import { buildDeskModel, type DeskInputs } from './model';
 import type { DeskGoal, DeskModel, DeskObjectId } from './types';
 
 vi.mock('../../todo/store', () => ({ toggleTodo: vi.fn(async () => {}) }));
+vi.mock('../../habits/store', () => ({ toggleHabit: vi.fn(async () => {}), todayKey: vi.fn(() => '2026-11-30') }));
 vi.mock('../../../data/goals', () => ({
   saveGoal: vi.fn(async () => ({})),
   deleteGoal: vi.fn(async () => {}),
@@ -428,5 +430,22 @@ describe('other panels', () => {
   it('shows checklist progress', () => {
     view('checklist');
     expect(screen.getByText('2 of 5 checked')).toBeTruthy();
+  });
+});
+
+describe('habits grid', () => {
+  it('makes only today a button that toggles the habit', () => {
+    const write = vi.fn(async (action: () => Promise<unknown>) => {
+      await action();
+    });
+    view('habits', model(), { write });
+    const cells = within(screen.getByRole('row', { name: /Run/ })).getAllByRole('cell');
+    expect(cells.filter((c) => c.tagName === 'BUTTON')).toHaveLength(1);
+    expect(cells[6]!.tagName).toBe('BUTTON');
+    const today = screen.getByRole('cell', { name: 'Run, today, not done' });
+    expect(today.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(today);
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(toggleHabit).toHaveBeenCalledWith('h1', '2026-11-30');
   });
 });
