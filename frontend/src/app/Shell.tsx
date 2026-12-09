@@ -190,7 +190,7 @@ export function Shell() {
           />
           <div className="relative flex h-full min-h-0 w-full flex-col">
             <SidebarHeader>
-              <div className="flex items-center gap-2.5 px-2 py-1">
+              <div className="flex items-center gap-2.5 px-2 py-1 group-data-[collapsible=icon]:px-0">
                 <span {...{ [ATTR.dock]: '' }} className="inline-flex shrink-0">
                   <Monogram size={32} />
                 </span>
