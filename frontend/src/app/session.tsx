@@ -18,6 +18,8 @@ import { applyThemeConcept } from '../concepts';
 export type SyncStatus = 'signedOut' | 'idle' | 'syncing' | 'synced' | 'failed';
 
 const OPEN_TIMEOUT_MS = 10_000;
+const AUTO_SYNC_INTERVAL_MS = 3 * 60_000;
+const AUTO_SYNC_MIN_GAP_MS = 30_000;
 
 /** Rejects if `promise` has not settled within `ms`, so a blocked database
  *  upgrade cannot hold the startup gate shut forever. */
@@ -114,6 +116,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
   const uid = useRef<string | null>(null);
+  const lastSyncAt = useRef(0);
 
   /** Reads the local settings row (seeding the default if this is the first
    *  time) and applies it — called after sign-in and after every sync, since
@@ -133,6 +136,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    lastSyncAt.current = Date.now();
     setSyncStatus('syncing');
     try {
       await syncAll(current);
@@ -190,6 +194,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       })();
     });
   }, [queue, syncNow, loadSettings]);
+
+  useEffect(() => {
+    if (!user || startupError) return;
+    const maybeSync = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (Date.now() - lastSyncAt.current < AUTO_SYNC_MIN_GAP_MS) return;
+      void syncNow();
+    };
+    document.addEventListener('visibilitychange', maybeSync);
+    window.addEventListener('online', maybeSync);
+    const timer = setInterval(maybeSync, AUTO_SYNC_INTERVAL_MS);
+    return () => {
+      document.removeEventListener('visibilitychange', maybeSync);
+      window.removeEventListener('online', maybeSync);
+      clearInterval(timer);
+    };
+  }, [user, startupError, syncNow]);
 
   useEffect(
     () => () => {

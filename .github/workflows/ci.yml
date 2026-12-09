@@ -12,6 +12,9 @@ concurrency:
 jobs:
   frontend:
     runs-on: ubuntu-latest
+    # The app keeps Jakarta time and the tests build local dates, so the runner must match.
+    env:
+      TZ: Asia/Jakarta
     defaults:
       run:
         working-directory: frontend

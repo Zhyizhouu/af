@@ -115,4 +115,76 @@ describe('SessionProvider startup', () => {
     });
     expect(text('error')).toBe('');
   });
+
+  describe('auto sync', () => {
+    const setVisibility = (state: string) =>
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+
+    afterEach(() => {
+      delete (document as unknown as Record<string, unknown>).visibilityState;
+    });
+
+    async function openAndClear() {
+      h.openScope.mockResolvedValue(undefined);
+      await signIn();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(h.syncAll).toHaveBeenCalledTimes(1);
+      h.syncAll.mockClear();
+    }
+
+    const advance = (ms: number) =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+
+    it('syncs on a timer while visible', async () => {
+      setVisibility('visible');
+      await openAndClear();
+      await advance(3 * 60_000);
+      expect(h.syncAll).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not sync on the timer while hidden', async () => {
+      setVisibility('hidden');
+      await openAndClear();
+      await advance(3 * 60_000);
+      expect(h.syncAll).not.toHaveBeenCalled();
+    });
+
+    it('syncs when the page becomes visible, but not twice within 30 s', async () => {
+      setVisibility('visible');
+      await openAndClear();
+      await advance(31_000);
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(h.syncAll).toHaveBeenCalledTimes(1);
+      await advance(1_000);
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(h.syncAll).toHaveBeenCalledTimes(1);
+    });
+
+    it('syncs when the network comes back', async () => {
+      setVisibility('visible');
+      await openAndClear();
+      await advance(31_000);
+      await act(async () => {
+        window.dispatchEvent(new Event('online'));
+      });
+      expect(h.syncAll).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not sync when startup failed', async () => {
+      setVisibility('visible');
+      h.openScope.mockRejectedValue(new Error('boom'));
+      await signIn();
+      await advance(3 * 60_000);
+      window.dispatchEvent(new Event('online'));
+      expect(h.syncAll).not.toHaveBeenCalled();
+    });
+  });
 });
