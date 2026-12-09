@@ -118,9 +118,8 @@ async function mounted() {
 }
 
 describe('DeskView', () => {
-  it('renders the caption and feeds the scene the model', async () => {
+  it('feeds the scene the model', async () => {
     await mounted();
-    expect(screen.getByText(model.caption)).toBeInTheDocument();
     expect(scene.update).toHaveBeenCalledWith(model);
   });
 

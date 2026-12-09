@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AgendaProvider } from '../AgendaContext';
 import { NextSlip } from './NextSlip';
@@ -45,7 +45,8 @@ describe('NextSlip', () => {
     expect(screen.getByText('Bring laptop')).toBeTruthy();
     expect(screen.getByText('in')).toBeTruthy();
     expect(screen.getByText('12')).toBeTruthy();
-    expect(screen.getByText('Next up')).toBeTruthy();
+    expect(screen.queryByText('Next up')).toBeNull();
+    expect(screen.getByRole('link').getAttribute('aria-label')).toContain('Next up');
   });
 
   it('shows Now and until for a current entry', async () => {
@@ -55,6 +56,20 @@ describe('NextSlip', () => {
     await mount('widget');
     expect(screen.getByText('Now')).toBeTruthy();
     expect(screen.getByText('until 10:30')).toBeTruthy();
+    expect(screen.getByText('On now')).toBeTruthy();
+  });
+
+  it('hides the lead in the strip but keeps it in the widget', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval'] });
+    vi.setSystemTime(jak('2026-12-01T10:00:00'));
+    agenda = [make('Lecture', '2026-12-01T09:30:00', '2026-12-01T10:30:00')];
+    await mount('strip');
+    expect(screen.getByText('Lecture')).toBeTruthy();
+    expect(screen.getByText('Now')).toBeTruthy();
+    expect(screen.queryByText('On now')).toBeNull();
+    expect(screen.getByRole('link').getAttribute('aria-label')).toContain('On now');
+    cleanup();
+    await mount('widget');
     expect(screen.getByText('On now')).toBeTruthy();
   });
 
@@ -77,6 +92,6 @@ describe('NextSlip', () => {
       await vi.advanceTimersByTimeAsync(3 * 60_000);
     });
     expect(screen.getByText('Now')).toBeTruthy();
-    expect(screen.getByText('On now')).toBeTruthy();
+    expect(screen.getByRole('link').getAttribute('aria-label')).toContain('On now');
   });
 });

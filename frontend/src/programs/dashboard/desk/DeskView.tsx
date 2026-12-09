@@ -204,7 +204,6 @@ function DeskStage({ onRetry }: { onRetry: () => void }) {
             That did not save. Try again.
           </p>
         )}
-        {model && <p className="desk-caption">{model.caption}</p>}
       </div>
       {!model && !error && <p className="desk-loading" role="status">Loading your desk</p>}
       {model && !note && (

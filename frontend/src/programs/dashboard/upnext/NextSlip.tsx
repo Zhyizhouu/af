@@ -170,7 +170,6 @@ export function NextSlip({ variant }: { variant: 'strip' | 'widget' }) {
           <>
             <div className="when-col when stag">{range}</div>
             <div className="info body">
-              {lead}
               <div className="row stag">
                 <span className="title">{view.entry.title}</span>
                 {note && <span className="note">{note}</span>}

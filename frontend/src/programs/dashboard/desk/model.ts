@@ -42,7 +42,6 @@ export interface DeskInputs {
   goals: readonly DeskGoal[];
 }
 
-const MINUTE_MS = 60 * 1000;
 const weekdayLong = new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: 'UTC' });
 const monthLong = new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' });
 const monthShort = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
@@ -129,17 +128,6 @@ function buildRows(inputs: DeskInputs, dayKey: string): DeskRow[] {
     prevEnd = Math.max(prevEnd, row.end.getTime());
   }
   return rows;
-}
-
-function buildCaption(rows: readonly DeskRow[], now: Date): string {
-  const running = rows.find((row) => row.status === 'now');
-  if (running) return `Now: ${running.title} until ${jakartaClock(running.end.getTime())}.`;
-  const next = rows.find((row) => row.status === 'next');
-  if (next) {
-    const free = (next.start.getTime() - now.getTime()) / MINUTE_MS;
-    return `Free for ${formatDuration(free)}. Next: ${next.title} at ${jakartaClock(next.start.getTime())}.`;
-  }
-  return 'Nothing else is timed today.';
 }
 
 function buildTodos(inputs: DeskInputs, dayKey: string): DeskTodos {
@@ -260,7 +248,6 @@ export function buildDeskModel(inputs: DeskInputs): DeskModel {
     dayKey,
     dateLabel,
     weekLabel,
-    caption: buildCaption(rows, now),
     rows,
     checklist: inputs.checklist,
     todos,

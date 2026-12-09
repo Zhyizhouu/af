@@ -279,31 +279,6 @@ describe('labels and dates', () => {
   });
 });
 
-describe('caption', () => {
-  it('names the running entry', () => {
-    const m = buildDeskModel(
-      inputs({ agenda: [entry({ id: 'Lab', start: jak('2026-11-30T13:00:00'), end: jak('2026-11-30T14:15:00') })] }),
-    );
-    expect(m.caption).toBe('Now: Lab until 14:15.');
-  });
-
-  it('gives the free time and the next entry', () => {
-    const m = buildDeskModel(
-      inputs({ agenda: [entry({ id: 'Lab', start: jak('2026-11-30T15:00:00'), end: jak('2026-11-30T16:00:00') })] }),
-    );
-    expect(m.caption).toBe('Free for 1h 20m. Next: Lab at 15:00.');
-  });
-
-  it('formats short gaps in minutes', () => {
-    const m = buildDeskModel(inputs({ todosToday: [todo({ id: 'Call', time: '14:25' })] }));
-    expect(m.caption).toBe('Free for 45m. Next: Call at 14:25.');
-  });
-
-  it('says nothing else is timed', () => {
-    expect(buildDeskModel(inputs()).caption).toBe('Nothing else is timed today.');
-  });
-});
-
 describe('monthWindow', () => {
   it('covers the whole Jakarta month', () => {
     expect(monthWindow(jak('2026-11-03T09:00:00'))).toEqual({

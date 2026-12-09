@@ -96,7 +96,6 @@ export interface DeskModel {
   dayKey: string;
   dateLabel: string;
   weekLabel: string;
-  caption: string;
   rows: DeskRow[];
   checklist: DeskChecklist | null;
   todos: DeskTodos;
