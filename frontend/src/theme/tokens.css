@@ -77,6 +77,14 @@
   --af-sans: 'Times New Roman', Times, Georgia, serif;
 }
 
+:root[data-font='garamond'] {
+  --af-sans: 'EB Garamond', Garamond, Georgia, serif;
+}
+
+:root[data-font='marcellus'] {
+  --af-sans: Marcellus, 'Trajan Pro', Georgia, serif;
+}
+
 :root[data-font='consolas'] {
   --af-sans: Consolas, 'Cascadia Mono', Menlo, 'Roboto Mono', monospace;
 }

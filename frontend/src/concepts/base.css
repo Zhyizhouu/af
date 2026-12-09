@@ -57,6 +57,14 @@
   --c-font: 'Times New Roman', Times, Georgia, serif;
 }
 
+:root[data-concept][data-font='garamond']:not(#concept-scope) {
+  --c-font: 'EB Garamond', Garamond, Georgia, serif;
+}
+
+:root[data-concept][data-font='marcellus']:not(#concept-scope) {
+  --c-font: Marcellus, 'Trajan Pro', Georgia, serif;
+}
+
 :root[data-concept][data-font='consolas']:not(#concept-scope) {
   --c-font: Consolas, 'Cascadia Mono', Menlo, 'Roboto Mono', monospace;
 }

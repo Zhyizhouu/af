@@ -6,7 +6,11 @@ const h = vi.hoisted(() => ({
   authCb: null as null | ((u: unknown) => void),
   openScope: vi.fn(),
   syncAll: vi.fn(),
+  getSettings: vi.fn(async (): Promise<unknown> => undefined),
+  loadFont: vi.fn(),
 }));
+
+vi.mock('./fonts', () => ({ loadFont: h.loadFont }));
 
 vi.mock('../data/firebase', () => ({
   watchAuth: (cb: (u: unknown) => void) => {
@@ -23,7 +27,7 @@ vi.mock('../data/db', async () => {
     ...actual,
     openScope: h.openScope,
     db: () => ({
-      settings: { get: async () => undefined, put: async () => undefined },
+      settings: { get: h.getSettings, put: async () => undefined },
     }),
   };
 });
@@ -62,6 +66,8 @@ describe('SessionProvider startup', () => {
     h.authCb = null;
     h.openScope.mockReset();
     h.syncAll.mockReset().mockResolvedValue(undefined);
+    h.getSettings.mockReset().mockResolvedValue(undefined);
+    h.loadFont.mockReset();
     vi.spyOn(console, 'error').mockImplementation(() => {});
   });
 
@@ -88,6 +94,18 @@ describe('SessionProvider startup', () => {
     expect(text('ready')).toBe('true');
     expect(text('error')).toBe(MESSAGE);
     expect(h.syncAll).not.toHaveBeenCalled();
+  });
+
+  it('stamps data-font and loads the face for a stored serif font', async () => {
+    h.getSettings.mockResolvedValue({ id: 'app', theme: 'system', font: 'garamond' });
+    h.openScope.mockResolvedValue(undefined);
+    await signIn();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(document.documentElement.dataset.font).toBe('garamond');
+    expect(h.loadFont).toHaveBeenCalledWith('garamond');
+    delete document.documentElement.dataset.font;
   });
 
   it('syncs after a successful open', async () => {

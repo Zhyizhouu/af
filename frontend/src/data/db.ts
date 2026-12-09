@@ -221,7 +221,7 @@ export interface SettingsRow {
   theme: 'system' | 'light' | 'dark';
   /** Overrides `--af-sans` only — the mono stack keeps carrying machinery
    *  regardless of font choice. */
-  font: 'default' | 'times' | 'consolas';
+  font: 'default' | 'times' | 'garamond' | 'marcellus' | 'consolas';
   /** Lets every program's page fill the window instead of sitting in the
    *  shared `--af-page-width` reading column. Applies app-wide, so no screen
    *  can end up wider than its neighbours — the rule `.page` exists for. */

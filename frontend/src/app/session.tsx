@@ -14,6 +14,7 @@ import { syncAll } from '../data/sync';
 import { createSyncQueue } from './syncQueue';
 import { isAdmin, signOutNow, watchAuth, type User } from '../data/firebase';
 import { applyThemeConcept } from '../concepts';
+import { loadFont } from './fonts';
 
 export type SyncStatus = 'signedOut' | 'idle' | 'syncing' | 'synced' | 'failed';
 
@@ -41,6 +42,7 @@ function applySettings(settings: SettingsRow) {
 
   if (settings.font === 'default') delete root.dataset.font;
   else root.dataset.font = settings.font;
+  loadFont(settings.font);
 
   if (settings.fullWidth) root.dataset.width = 'full';
   else delete root.dataset.width;

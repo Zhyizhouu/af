@@ -219,6 +219,8 @@ function CredentialsPanel() {
 const fontOptions: { value: SettingsRow['font']; label: string; family: string }[] = [
   { value: 'default', label: 'Our current', family: 'var(--af-sans)' },
   { value: 'times', label: 'Times New Roman', family: "'Times New Roman', Times, Georgia, serif" },
+  { value: 'garamond', label: 'EB Garamond', family: "'EB Garamond', Garamond, Georgia, serif" },
+  { value: 'marcellus', label: 'Marcellus', family: "Marcellus, 'Trajan Pro', Georgia, serif" },
   { value: 'consolas', label: 'Consolas', family: "Consolas, 'Cascadia Mono', Menlo, monospace" },
 ];
 

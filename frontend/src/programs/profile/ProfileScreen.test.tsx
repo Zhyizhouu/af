@@ -83,3 +83,16 @@ describe('Profile Ledger panel', () => {
     expect(screen.queryByText('Saved.')).toBeNull();
   });
 });
+
+describe('Profile font panel', () => {
+  it('lists the serif options and saves the chosen one', async () => {
+    render(<ProfileScreen onClose={() => {}} />);
+    const tab = screen.getByRole('tab', { name: 'Font Settings' });
+    fireEvent.mouseDown(tab);
+    fireEvent.click(tab);
+    expect(await screen.findByText('EB Garamond')).toBeInTheDocument();
+    expect(screen.getByText('Marcellus')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: /Marcellus/ }));
+    expect(updateSettings).toHaveBeenCalledWith({ font: 'marcellus' });
+  });
+});

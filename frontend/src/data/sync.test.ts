@@ -365,6 +365,15 @@ describe('sync', () => {
     });
   });
 
+  it('keeps the serif fonts through a remote settings document and drops unknown ones', async () => {
+    for (const font of ['garamond', 'marcellus', 'comic']) {
+      remote.set('users/uid-1/settings/app', { font, updatedAt: Timestamp.fromMillis(5000) });
+      await db().settings.clear();
+      await syncAll('uid-1');
+      expect((await db().settings.get('app'))!.font).toBe(font === 'comic' ? 'default' : font);
+    }
+  });
+
   it('pushes the default ledger for a stored settings row without one', async () => {
     await db().settings.put({
       id: 'app',
