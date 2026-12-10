@@ -44,7 +44,7 @@ export function TaskStatusWidget() {
   });
 
   return (
-    <div className="flex h-full flex-col gap-4">
+    <div className="@container flex h-full flex-col gap-4">
       <div className="flex items-center justify-between">
         <h2 className="text-[15px] font-semibold">Task status</h2>
         <Link to="/tasks" className="text-xs text-muted-foreground no-underline hover:text-glow">
@@ -55,7 +55,7 @@ export function TaskStatusWidget() {
       {total === 0 ? (
         <p className="text-[13px] text-muted-foreground">No tasks yet.</p>
       ) : (
-        <div className="flex items-center gap-7 pt-2">
+        <div className="flex flex-col items-center gap-5 pt-2 @[360px]:flex-row @[360px]:gap-7">
           <div className="relative h-[180px] w-[180px] shrink-0">
             <svg width={180} height={180} viewBox="0 0 180 180" role="img" aria-label={ariaLabel}>
               <circle cx={90} cy={90} r={radius} fill="none" stroke="#161618" strokeWidth={18} />
@@ -78,7 +78,7 @@ export function TaskStatusWidget() {
               <span className="text-xs text-muted-foreground">tasks</span>
             </div>
           </div>
-          <ul className="m-0 flex flex-1 list-none flex-col gap-3 p-0 text-[13px]">
+          <ul className="m-0 flex w-full min-w-0 flex-1 list-none flex-col gap-3 p-0 text-[13px]">
             {counts
               .filter((row) => row.count > 0)
               .map((row) => (
@@ -88,7 +88,7 @@ export function TaskStatusWidget() {
                     style={{ background: row.toneIndex === null ? noStatusColor : toneColor(row.toneIndex) }}
                   />
                   <span className="min-w-0 flex-1 truncate text-subtle-foreground">{row.label}</span>
-                  <span className="[font-variant-numeric:tabular-nums]">{row.count}</span>
+                  <span className="shrink-0 [font-variant-numeric:tabular-nums]">{row.count}</span>
                 </li>
               ))}
           </ul>

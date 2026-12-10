@@ -12,6 +12,8 @@ const scene = vi.hoisted(() => ({
   update: vi.fn(),
   setDark: vi.fn(),
   focus: vi.fn((_id: string | null) => Promise.resolve()),
+  flyTo: vi.fn((_id: string) => Promise.resolve()),
+  zoomBy: vi.fn((_f: number) => {}),
   quadOf: vi.fn(() => null),
   snapshot: vi.fn(() => ({ url: 'data:image/jpeg;base64,x', rect: { left: 0, top: 0, width: 10, height: 10 } })),
   destroy: vi.fn(),
@@ -30,7 +32,7 @@ vi.mock('./scene', () => ({
   createDeskScene: (_host: HTMLElement, options: DeskSceneOptions) => {
     if (scene.fail) throw new Error('no webgl');
     scene.options = options;
-    return { update: scene.update, setDark: scene.setDark, focus: scene.focus, quadOf: scene.quadOf, snapshot: scene.snapshot, destroy: scene.destroy };
+    return { update: scene.update, setDark: scene.setDark, focus: scene.focus, flyTo: scene.flyTo, zoomBy: scene.zoomBy, quadOf: scene.quadOf, snapshot: scene.snapshot, destroy: scene.destroy };
   },
 }));
 
@@ -107,6 +109,7 @@ beforeEach(() => {
     hook.calls.push('sync');
   });
   document.documentElement.dataset.concept = 'sage';
+  localStorage.clear();
 });
 
 afterEach(() => {
@@ -360,5 +363,53 @@ describe('DeskView', () => {
     render(<DeskView />);
     expect(screen.getByText(/Could not read your data/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+
+  describe('playground', () => {
+    it('shows no chips or zoom buttons until the scene reports playground mode', async () => {
+      await mounted();
+      expect(screen.queryByRole('button', { name: 'Zoom in' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Habits' })).toBeNull();
+      act(() => scene.options?.onPlayground?.(true));
+      expect(screen.getByRole('button', { name: 'Zoom in' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Zoom out' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Habits' })).toBeTruthy();
+      act(() => scene.options?.onPlayground?.(false));
+      expect(screen.queryByRole('button', { name: 'Habits' })).toBeNull();
+    });
+
+    it('flies to the chip object and marks it active', async () => {
+      await mounted();
+      act(() => scene.options?.onPlayground?.(true));
+      expect(screen.getByRole('button', { name: 'Calendar' }).getAttribute('aria-pressed')).toBe('true');
+      fireEvent.click(screen.getByRole('button', { name: 'Work log' }));
+      expect(scene.flyTo).toHaveBeenCalledWith('ledger');
+      expect(screen.getByRole('button', { name: 'Work log' }).getAttribute('aria-pressed')).toBe('true');
+      expect(screen.getByRole('button', { name: 'Calendar' }).getAttribute('aria-pressed')).toBe('false');
+    });
+
+    it('zooms with the buttons', async () => {
+      await mounted();
+      act(() => scene.options?.onPlayground?.(true));
+      fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
+      const [a, b] = scene.zoomBy.mock.calls.map((c) => c[0]);
+      expect(a).toBeGreaterThan(1);
+      expect(b).toBeLessThan(1);
+    });
+
+    it('hides the drag hint after the first drag and remembers it', async () => {
+      const { unmount } = await mounted();
+      act(() => scene.options?.onPlayground?.(true));
+      expect(screen.getByText('Drag to look around')).toBeTruthy();
+      act(() => scene.options?.onDrag?.());
+      expect(screen.queryByText('Drag to look around')).toBeNull();
+      expect(localStorage.getItem('af.desk.dragHint')).toBe('1');
+      unmount();
+      scene.options = null;
+      await mounted();
+      act(() => scene.options?.onPlayground?.(true));
+      expect(screen.queryByText('Drag to look around')).toBeNull();
+    });
   });
 });

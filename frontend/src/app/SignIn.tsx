@@ -4,7 +4,6 @@ import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Monogram } from '../components/brand/Monogram';
-import { CursorGlow } from '../components/effects/CursorGlow';
 import {
   authErrorMessage,
   registerWithPassword,
@@ -52,35 +51,30 @@ export function SignIn() {
     );
 
   return (
-    <CursorGlow color="var(--glow)" className="min-h-dvh bg-black font-sans text-foreground">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-[720px] opacity-60"
-        style={{ background: 'radial-gradient(closest-side, var(--glow), transparent)' }}
-      />
-      <header className="relative z-10 flex h-[72px] items-center justify-between border-b border-white/[0.08] px-6 sm:px-12">
-        <Link to="/" className="flex items-center gap-2.5 text-foreground no-underline">
+    <div className="min-h-dvh bg-[var(--c-ground)] font-sans text-[var(--c-ink)]">
+      <header className="relative z-10 flex h-[72px] items-center justify-between border-b border-[var(--c-line)] px-6 sm:px-12">
+        <Link to="/" className="flex items-center gap-2.5 text-[var(--c-ink)] no-underline">
           <Monogram size={32} />
           <span className="text-lg font-semibold tracking-[-0.01em]">reAFresh</span>
         </Link>
-        <Link to="/" className="text-sm text-muted-foreground no-underline hover:text-foreground">
+        <Link to="/" className="text-sm text-[var(--c-ink-2)] no-underline hover:text-[var(--c-ink)]">
           Back to home
         </Link>
       </header>
 
       <main className="relative z-10 flex justify-center px-4 pb-16 pt-16 sm:pt-[72px]">
         <form
-          className="flex w-full max-w-[420px] flex-col gap-4 rounded-[20px] border border-white/[0.09] bg-gradient-to-b from-[rgba(22,22,25,0.9)] to-[rgba(8,8,10,0.9)] p-8 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_30px_80px_-20px_rgba(0,0,0,0.9),0_0_60px_-20px_rgba(251,146,60,0.35)] backdrop-blur-xl"
+          className="flex w-full max-w-[420px] flex-col gap-4 rounded-[6px] border border-[var(--c-line)] bg-[var(--c-panel)] p-8"
           onSubmit={(event) => {
             event.preventDefault();
             void submit();
           }}
         >
           <div className="mb-1 flex flex-col gap-2">
-            <h1 className="text-gradient text-[30px] font-medium tracking-[-0.04em]">
+            <h1 className="text-[30px] text-[var(--c-ink)] font-medium tracking-[-0.04em]">
               {mode === 'signIn' ? 'Welcome back' : 'Create your account'}
             </h1>
-            <p className="text-sm leading-[1.5] text-muted-foreground">
+            <p className="text-sm leading-[1.5] text-[var(--c-ink-2)]">
               {mode === 'signIn'
                 ? 'Sign in to sync your checklists, calendar, habits and tasks.'
                 : 'Create an account to sync your checklists, calendar, habits and tasks.'}
@@ -97,14 +91,14 @@ export function SignIn() {
             Continue with Google
           </Button>
 
-          <div className="flex items-center gap-3 text-xs text-subtle-foreground">
-            <span className="h-px flex-grow bg-white/10" aria-hidden="true" />
+          <div className="flex items-center gap-3 text-xs text-[var(--c-ink-3)]">
+            <span className="h-px flex-grow bg-[var(--c-line)]" aria-hidden="true" />
             or
-            <span className="h-px flex-grow bg-white/10" aria-hidden="true" />
+            <span className="h-px flex-grow bg-[var(--c-line)]" aria-hidden="true" />
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="signin-email" className="text-[13px] font-normal text-zinc-300">
+            <Label htmlFor="signin-email" className="text-[13px] font-normal text-[var(--c-ink-2)]">
               Email
             </Label>
             <Input
@@ -119,7 +113,7 @@ export function SignIn() {
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="signin-password" className="text-[13px] font-normal text-zinc-300">
+            <Label htmlFor="signin-password" className="text-[13px] font-normal text-[var(--c-ink-2)]">
               Password
             </Label>
             <Input
@@ -174,7 +168,7 @@ export function SignIn() {
               type="button"
               variant="link"
               disabled={busy}
-              className="h-auto min-h-11 p-0 text-zinc-300"
+              className="h-auto min-h-11 p-0 text-[var(--c-ink-2)] hover:text-[var(--c-ink)]"
               onClick={() => {
                 setMode(mode === 'signIn' ? 'register' : 'signIn');
                 setError(null);
@@ -188,7 +182,7 @@ export function SignIn() {
                 type="button"
                 variant="link"
                 disabled={busy || !email}
-                className="h-auto min-h-11 p-0 text-muted-foreground"
+                className="h-auto min-h-11 p-0 text-[var(--c-ink-2)] hover:text-[var(--c-ink)]"
                 onClick={() =>
                   void run(async () => {
                     await resetPassword(email);
@@ -205,9 +199,9 @@ export function SignIn() {
         </form>
       </main>
 
-      <p className="relative z-10 mx-auto max-w-[420px] px-4 pb-8 text-center text-xs text-subtle-foreground">
+      <p className="relative z-10 mx-auto max-w-[420px] px-4 pb-8 text-center text-xs text-[var(--c-ink-3)]">
         Your data stays on your device until you sign in.
       </p>
-    </CursorGlow>
+    </div>
   );
 }

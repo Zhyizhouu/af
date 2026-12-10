@@ -20,6 +20,8 @@ import { useDashboardDrag } from './widgets/useDashboardDrag';
 import { useHeightPin, useRowResize } from './widgets/useDashboardResize';
 import { AgendaProvider } from './AgendaContext';
 import { NextSlip } from './upnext/NextSlip';
+import { PhoneTiles } from './phone/PhoneTiles';
+import { useIsMobile } from '../../hooks/use-mobile';
 import { WidgetFrame } from './widgets/WidgetFrame';
 import { WidgetPicker } from './widgets/WidgetPicker';
 import './dashboard.css';
@@ -46,6 +48,7 @@ export function DashboardScreen() {
   const [view, setView] = useState<View>(readView);
   const [attempt, setAttempt] = useState(0);
   const DeskView = useMemo(() => loadDesk(), [attempt]);
+  const mobile = useIsMobile();
 
   const choose = (next: View) => {
     setView(next);
@@ -90,7 +93,7 @@ export function DashboardScreen() {
         </>
       ) : (
         <AgendaProvider>
-          <DashboardGrid />
+          {mobile ? <PhoneTiles /> : <DashboardGrid />}
         </AgendaProvider>
       )}
     </div>

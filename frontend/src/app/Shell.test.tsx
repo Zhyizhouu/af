@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { Shell } from './Shell';
@@ -46,6 +46,31 @@ function renderAt(path: string) {
         <Route path="/:slug" element={<Shell />} />
       </Routes>
     </MemoryRouter>,
+  );
+}
+
+function stubMobile() {
+  vi.stubGlobal('innerWidth', 500);
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal(
+    'matchMedia',
+    (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      onchange: null,
+      dispatchEvent: () => false,
+    }),
   );
 }
 
@@ -135,6 +160,35 @@ describe('Shell', () => {
     it('never renders at /calendar', () => {
       renderAt('/calendar');
       expect(screen.queryByRole('dialog', { name: 'Welcome to reAFresh' })).not.toBeInTheDocument();
+    });
+  });
+
+  describe('phone layout', () => {
+    beforeEach(stubMobile);
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('shows the tab bar and no sidebar trigger', () => {
+      renderAt('/calendar');
+      const nav = screen.getByRole('navigation', { name: 'Programs' });
+      expect(within(nav).getByRole('link', { name: 'Calendar' })).toHaveAttribute('aria-current', 'page');
+      expect(screen.queryByRole('button', { name: 'Toggle navigation' })).not.toBeInTheDocument();
+    });
+
+    it('opens the More sheet with Checklists and Settings', async () => {
+      const user = userEvent.setup();
+      renderAt('/calendar');
+      await user.click(screen.getByRole('button', { name: 'More' }));
+      const sheet = await screen.findByRole('dialog');
+      expect(within(sheet).getByRole('link', { name: /Checklists/ })).toBeInTheDocument();
+      expect(within(sheet).getByRole('button', { name: 'Settings' })).toBeInTheDocument();
+    });
+  });
+
+  describe('desktop layout', () => {
+    it('has no tab bar and keeps the sidebar trigger', () => {
+      renderAt('/calendar');
+      expect(screen.queryByRole('navigation', { name: 'Programs' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Toggle navigation' })).toBeInTheDocument();
     });
   });
 });

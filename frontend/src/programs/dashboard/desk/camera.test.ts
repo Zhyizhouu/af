@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { boxCorners, fitCamera, frameFor, panelWidth } from './camera';
+import { boundsOf, boxCorners, clampDist, clampTarget, distOf, fitCamera, frameFor, panTarget, panelWidth, poseAt, zoomLimits } from './camera';
 
 const box = new THREE.Box3(new THREE.Vector3(-2, 0, -1), new THREE.Vector3(2, 0.5, 1));
 
@@ -54,5 +54,40 @@ describe('camera framing', () => {
     const s = frameFor(base({ box, sheetMode: true, W: 400, H: 800 }));
     expect(s.ox).toBe(0);
     expect(s.oy).toBe(Math.round(800 * 0.46) / 2);
+  });
+});
+
+describe('playground camera', () => {
+  const b = boundsOf(boxCorners(box));
+
+  it('clamps the target to the desk bounds plus the margin', () => {
+    expect(clampTarget(0, 0, b)).toEqual({ x: 0, z: 0 });
+    expect(clampTarget(99, -99, b, 1)).toEqual({ x: 3, z: -2 });
+    expect(clampTarget(-99, 99, b, 1)).toEqual({ x: -3, z: 2 });
+  });
+
+  it('limits zoom between half the start distance and the overview', () => {
+    const l = zoomLimits(20, 50);
+    expect(l).toEqual({ min: 10, max: 50 });
+    expect(clampDist(3, l)).toBe(10);
+    expect(clampDist(80, l)).toBe(50);
+    expect(clampDist(25, l)).toBe(25);
+    expect(zoomLimits(60, 50)).toEqual({ min: 25, max: 50 });
+  });
+
+  it('places the camera on the elevation ray at the requested distance', () => {
+    const p = poseAt(1, 2, 20, 64);
+    expect(distOf(p)).toBeCloseTo(20, 6);
+    expect(p.tx).toBe(1);
+    expect(p.tz).toBe(2);
+    expect(p.py).toBeCloseTo(20 * Math.sin((64 * Math.PI) / 180), 6);
+  });
+
+  it('pans opposite to the drag and farther when zoomed out', () => {
+    const near = panTarget(0, 0, 100, 0, 10, 800, 64);
+    const far = panTarget(0, 0, 100, 0, 40, 800, 64);
+    expect(near.x).toBeLessThan(0);
+    expect(far.x).toBeCloseTo(near.x * 4, 6);
+    expect(panTarget(0, 0, 0, 100, 10, 800, 64).z).toBeLessThan(0);
   });
 });

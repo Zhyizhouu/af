@@ -3,6 +3,9 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { DashboardScreen } from './DashboardScreen';
 
+let mobile = false;
+vi.mock('../../hooks/use-mobile', () => ({ useIsMobile: () => mobile }));
+vi.mock('./phone/PhoneTiles', () => ({ PhoneTiles: () => <div>phone tiles</div> }));
 vi.mock('./desk/DeskView', () => ({ default: () => <div>desk</div> }));
 vi.mock('./AgendaContext', () => ({
   AgendaProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -25,7 +28,10 @@ vi.mock('../../app/session', () => ({
   }),
 }));
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  mobile = false;
+});
 
 const renderScreen = () =>
   render(
@@ -58,6 +64,19 @@ describe('DashboardScreen view switch', () => {
     localStorage.setItem('af.dashboard.view', 'widgets');
     renderScreen();
     expect(screen.getByRole('button', { name: 'Auto-adjust' })).toBeInTheDocument();
+  });
+
+  it('shows the phone tiles on a phone and the grid otherwise', () => {
+    localStorage.setItem('af.dashboard.view', 'widgets');
+    mobile = true;
+    const phone = renderScreen();
+    expect(screen.getByText('phone tiles')).toBeInTheDocument();
+    expect(screen.queryByText('widget body')).toBeNull();
+    phone.unmount();
+    mobile = false;
+    renderScreen();
+    expect(screen.getByText('widget body')).toBeInTheDocument();
+    expect(screen.queryByText('phone tiles')).toBeNull();
   });
 
   it('uses flat toolbar buttons', () => {

@@ -14,6 +14,27 @@ const LISTED = DESK_OBJECTS.filter((id) => id !== 'stamp');
 const NOTE_NO_3D = 'The 3D desk is not available on this device, so here is the list view.';
 const NOTE_OFFLINE = 'The 3D desk loads after one visit online; here is the list view.';
 
+const CHIPS: { id: DeskObjectId; label: string }[] = [
+  { id: 'calendar', label: 'Calendar' },
+  { id: 'habits', label: 'Habits' },
+  { id: 'tasks', label: 'Task Tracker' },
+  { id: 'planner', label: 'This week' },
+  { id: 'todo', label: 'To-Do' },
+  { id: 'ledger', label: 'Work log' },
+  { id: 'checklist', label: 'Checklists' },
+  { id: 'timesheet', label: 'Time sheet' },
+];
+
+const HINT_KEY = 'af.desk.dragHint';
+
+function hintDismissed(): boolean {
+  try {
+    return localStorage.getItem(HINT_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 const isDark = () => document.documentElement.dataset.concept === 'sage-dark';
 
 function DeskStage({ onRetry }: { onRetry: () => void }) {
@@ -38,6 +59,9 @@ function DeskStage({ onRetry }: { onRetry: () => void }) {
   const [saveFailed, setSaveFailed] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [openId, setOpenId] = useState<DeskObjectId | null>(null);
+  const [playground, setPlayground] = useState(false);
+  const [flownTo, setFlownTo] = useState<DeskObjectId>('calendar');
+  const [hintGone, setHintGone] = useState(hintDismissed);
 
   writeRef.current = async (action) => {
     await action();
@@ -87,6 +111,13 @@ function DeskStage({ onRetry }: { onRetry: () => void }) {
           dark: isDark(),
           reducedMotion: prefersReducedMotion(),
           onOpen: openFromScene,
+          onPlayground: setPlayground,
+          onDrag: () => {
+            try {
+              localStorage.setItem(HINT_KEY, '1');
+            } catch {}
+            setHintGone(true);
+          },
           onStampRow: (rowId) => {
             setSaveFailed(false);
             writeRef.current(() => toggleTodo(rowId)).catch((cause: unknown) => {
@@ -222,6 +253,34 @@ function DeskStage({ onRetry }: { onRetry: () => void }) {
             </button>
           ))}
         </div>
+      )}
+      {model && !note && playground && !openId && (
+        <>
+          {!hintGone && <p className="desk-hint">Drag to look around</p>}
+          <div className="desk-zoom">
+            <button type="button" aria-label="Zoom in" onClick={() => handleRef.current?.zoomBy(1.5)}>
+              +
+            </button>
+            <button type="button" aria-label="Zoom out" onClick={() => handleRef.current?.zoomBy(1 / 1.5)}>
+              -
+            </button>
+          </div>
+          <div className="desk-chips">
+            {CHIPS.map(({ id, label }) => (
+              <button
+                type="button"
+                key={id}
+                aria-pressed={flownTo === id}
+                onClick={() => {
+                  setFlownTo(id);
+                  void handleRef.current?.flyTo(id);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </>
       )}
       {model && openId && (
         <aside className="desk-panel" aria-label={`${model.labels[openId].title} panel`}>

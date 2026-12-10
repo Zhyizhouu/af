@@ -15,7 +15,24 @@ import {
 } from './textures';
 import { habitUi } from './textures';
 import { takeSnapshot } from './sceneGuards';
-import { boxCorners, frameFor, type CamState } from './camera';
+import {
+  PG_MAX_WIDTH,
+  boundsOf,
+  boxCorners,
+  clampDist,
+  clampTarget,
+  distOf,
+  fitCamera,
+  frameFor,
+  overviewElev,
+  panTarget,
+  poseAt,
+  zoomLimits,
+  type Bounds,
+  type CamPose,
+  type CamState,
+  type ZoomLimits,
+} from './camera';
 import { createTweens, easeIO } from './tween';
 import { resetStamp, runStamp } from './stamp';
 import type { DeskPalette } from './textures';
@@ -122,6 +139,7 @@ function buildDesk(host: HTMLElement, options: DeskSceneOptions, res: Res): Desk
   let W = 0;
   let H = 0;
   let portrait = false;
+  let playground = false;
   let sheetMode = false;
   let laidOut = false;
   let hoverKey: Id | null = null;
@@ -276,6 +294,7 @@ function buildDesk(host: HTMLElement, options: DeskSceneOptions, res: Res): Desk
     keyLight.position.set(ovCenter.x - 7, 14, ovCenter.z - 5);
     keyLight.target.position.copy(ovCenter);
     keyLight.target.updateMatrixWorld();
+    pgRecalc();
   }
   function stampHome(): { x: number; z: number; ry: number } {
     const p = (portrait ? PORT : LAND).stamp;
@@ -301,8 +320,32 @@ function buildDesk(host: HTMLElement, options: DeskSceneOptions, res: Res): Desk
   }
 
   const cs: CamState = { px: 0, py: 20, pz: 20, tx: 0, ty: 0, tz: 0, ox: 0, oy: 0 };
+  let view: CamPose | null = null;
+  let pgBounds: Bounds | null = null;
+  let pgLim: ZoomLimits = { min: 1, max: 2 };
+  const pgElev = (): number => overviewElev(portrait);
+  const pgObjectPose = (key: Id): CamPose => {
+    const c = new THREE.Vector3();
+    OBJ[key].box.getCenter(c);
+    const fit = fitCamera(tcam, W, H, boxCorners(OBJ[key].box), c, pgElev(), Math.max(1, W - 32), H, 1);
+    return poseAt(c.x, c.z, distOf(fit), pgElev());
+  };
+  function pgPose(tx: number, tz: number, dist: number): CamPose {
+    const t = pgBounds ? clampTarget(tx, tz, pgBounds) : { x: tx, z: tz };
+    return poseAt(t.x, t.z, clampDist(dist, pgLim), pgElev());
+  }
+  function pgRecalc(): void {
+    if (!playground || !W || !H) return;
+    pgBounds = boundsOf(ovPts);
+    const ov = fitCamera(tcam, W, H, ovPts, ovCenter, pgElev(), W, H, 0.94);
+    const st = pgObjectPose('calendar');
+    pgLim = zoomLimits(distOf(st), distOf(ov));
+    view = view ? pgPose(view.tx, view.tz, distOf(view)) : pgPose(st.tx, st.tz, distOf(st));
+  }
   const camFor = (key: Id | null): CamState =>
-    frameFor({ tcam, W, H, portrait, sheetMode, overviewPts: ovPts, overviewCenter: ovCenter, box: key ? OBJ[key].box : null });
+    playground && !key && view
+      ? { ...view, ox: 0, oy: 0 }
+      : frameFor({ tcam, W, H, portrait, sheetMode, overviewPts: ovPts, overviewCenter: ovCenter, box: key ? OBJ[key].box : null });
   function applyCam(): void {
     camera.position.set(cs.px, cs.py, cs.pz);
     camera.lookAt(cs.tx, cs.ty, cs.tz);
@@ -440,6 +483,25 @@ function buildDesk(host: HTMLElement, options: DeskSceneOptions, res: Res): Desk
     }
   }
 
+  const pgLive = (): boolean => playground && focusKey === null && !dead && view !== null && laidOut;
+  function pgSet(tx: number, tz: number, dist: number): void {
+    view = pgPose(tx, tz, dist);
+    Object.assign(cs, view);
+    request();
+  }
+  function panBy(dx: number, dy: number): void {
+    if (!pgLive()) return;
+    void tw(cs, {}, 0);
+    const d = distOf(cs);
+    const t = panTarget(cs.tx, cs.tz, dx, dy, d, H, pgElev());
+    pgSet(t.x, t.z, d);
+  }
+  function zoomNow(factor: number): void {
+    if (!pgLive() || !(factor > 0)) return;
+    void tw(cs, {}, 0);
+    pgSet(cs.tx, cs.tz, distOf(cs) / factor);
+  }
+
   const sig = { signal: ac.signal };
   const input = attachInput({
     cvs,
@@ -450,6 +512,9 @@ function buildDesk(host: HTMLElement, options: DeskSceneOptions, res: Res): Desk
     meta,
     options,
     getModel: () => model,
+    isPlayground: () => playground,
+    onPan: panBy,
+    onZoom: zoomNow,
     isDead: () => dead,
     getHoverKey: () => hoverKey,
     getFocusKey: () => focusKey,
@@ -473,11 +538,19 @@ function buildDesk(host: HTMLElement, options: DeskSceneOptions, res: Res): Desk
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     sheetMode = w < 640;
+    const pg = w < PG_MAX_WIDTH;
+    if (pg !== playground) {
+      playground = pg;
+      if (!pg) view = null;
+      cvs.style.touchAction = pg ? 'none' : 'manipulation';
+      options.onPlayground?.(pg);
+    }
     const np = w < 640 || w / h < 0.85;
     if (np !== portrait || !laidOut) {
       portrait = np;
       applyLayout();
     }
+    pgRecalc();
     tweens.resolveAll();
     Object.assign(cs, camFor(focusKey));
     request();
@@ -525,6 +598,17 @@ function buildDesk(host: HTMLElement, options: DeskSceneOptions, res: Res): Desk
       if (id === null || hoverKey === id) setHover(null);
       refreshLifts();
       return laidOut ? goCam(id) : Promise.resolve();
+    },
+    flyTo(id: Id): Promise<void> {
+      if (!pgLive()) return Promise.resolve();
+      const p = pgObjectPose(id);
+      view = pgPose(p.tx, p.tz, distOf(p));
+      return tw(cs, view, 600, easeIO);
+    },
+    zoomBy(factor: number): void {
+      if (!pgLive() || !view || !(factor > 0)) return;
+      view = pgPose(view.tx, view.tz, distOf(view) / factor);
+      void tw(cs, view, 250, easeIO);
     },
     quadOf(id: Id) {
       const d = paper[id];

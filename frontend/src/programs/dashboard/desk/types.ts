@@ -115,6 +115,10 @@ export interface DeskSceneOptions {
   onStampRow: (rowId: string) => void;
   onToggleHabit: (habitId: string) => void;
   onHover?: (id: DeskObjectId | null) => void;
+  /** Phone-width containers turn the desk into a pan and pinch playground; called when that mode flips. */
+  onPlayground?: (on: boolean) => void;
+  /** First drag of a pan gesture in playground mode. */
+  onDrag?: () => void;
 }
 
 export interface DeskSceneHandle {
@@ -122,6 +126,10 @@ export interface DeskSceneHandle {
   setDark: (dark: boolean) => void;
   /** Ease the camera to one object, or back to the whole desk with null; resolves when the move has finished. */
   focus: (id: DeskObjectId | null) => Promise<void>;
+  /** Playground mode only: fly the camera to frame one object without opening it; resolves when the move has finished. */
+  flyTo: (id: DeskObjectId) => Promise<void>;
+  /** Playground mode only: zoom the camera by a factor, above 1 closer, within the zoom limits. */
+  zoomBy: (factor: number) => void;
   /** Viewport-space corners (tl, tr, br, bl) of an object's top paper face; null before the first render or when off screen. */
   quadOf: (id: DeskObjectId) => Quad | null;
   /** Renders the current frame as a JPEG data URL with the canvas rect; null before the first render or on error. */

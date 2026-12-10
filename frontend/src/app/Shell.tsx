@@ -1,28 +1,19 @@
-import { useCallback, useEffect, useState, type CSSProperties } from 'react';
-import { NavLink, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { forwardRef, useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { NavLink, type NavLinkProps, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { cn } from 'cn';
-import {
-  Activity,
-  CalendarDays,
-  ClipboardCheck,
-  House,
-  ListTodo,
-  Music,
-  QrCode,
-  Settings,
-  Table2,
-} from 'lucide-react';
+import { Settings } from 'lucide-react';
 import { visiblePrograms } from './programs';
 import { SplitView } from './SplitView';
 import { renderProgram } from './registry';
 import { useSession, type SyncStatus } from './session';
 import { Intro } from './Intro';
+import { MobileTabBar, ProgramIcon } from './MobileTabBar';
+import { useIsMobile } from '../hooks/use-mobile';
 import { SheetLiftOverlay } from './transition/SheetLiftOverlay';
 import { ATTR } from './transition/attrs';
 import { hasDashboardBackListener, requestDashboardBack } from './transition/bridge';
 import { ProfileScreen } from '../programs/profile/ProfileScreen';
 import { Monogram } from '../components/brand/Monogram';
-import { AIMark } from '../components/brand/AIMark';
 import { prefersReducedMotion } from '../lib/motion';
 import {
   Sidebar,
@@ -38,6 +29,7 @@ import {
   SidebarMenuItem,
   SidebarProvider,
   SidebarTrigger,
+  useSidebar,
 } from '../components/ui/sidebar';
 import {
   DropdownMenu,
@@ -52,23 +44,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../components/ui/select';
-
-const programIcons: Record<string, typeof House> = {
-  dashboard: House,
-  checklists: ClipboardCheck,
-  calendar: CalendarDays,
-  habits: Activity,
-  tasks: Table2,
-  audio: Music,
-  qr: QrCode,
-  todo: ListTodo,
-};
-
-function ProgramIcon({ slug }: { slug: string }) {
-  if (slug === 'ai') return <AIMark size={18} />;
-  const Icon = programIcons[slug] ?? House;
-  return <Icon size={18} aria-hidden />;
-}
 
 const syncLabel: Record<SyncStatus, string> = {
   signedOut: 'signed out',
@@ -128,12 +103,67 @@ function initialsFor(firstLine: string): string {
   return source.slice(0, 2).toUpperCase();
 }
 
+type ProgramNavLinkProps = Omit<NavLinkProps, 'to'> & {
+  program: { slug: string; name: string };
+  search: string;
+  pathname: string;
+};
+
+const ProgramNavLink = forwardRef<HTMLAnchorElement, ProgramNavLinkProps>(function ProgramNavLink(
+  { program, search, pathname, onClick, ...rest },
+  ref,
+) {
+  const { isMobile, setOpenMobile } = useSidebar();
+  return (
+    <NavLink
+      {...rest}
+      ref={ref}
+      to={{ pathname: `/${program.slug}`, search }}
+      onClick={(e) => {
+        onClick?.(e);
+        const plain = e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+        if (
+          plain &&
+          program.slug === 'dashboard' &&
+          pathname === '/calendar' &&
+          hasDashboardBackListener()
+        ) {
+          e.preventDefault();
+          requestDashboardBack();
+        }
+        if (isMobile) setOpenMobile(false);
+      }}
+    >
+      <ProgramIcon slug={program.slug} />
+      <span>{program.name}</span>
+    </NavLink>
+  );
+});
+
+function SettingsButton({ onOpen }: { onOpen: () => void }) {
+  const { isMobile, setOpenMobile } = useSidebar();
+  return (
+    <SidebarMenuButton
+      tooltip="Settings"
+      onClick={() => {
+        onOpen();
+        if (isMobile) setOpenMobile(false);
+      }}
+      className="h-10 gap-3 text-[14px] text-muted-foreground hover:bg-white/[0.04] hover:text-foreground"
+    >
+      <Settings size={18} aria-hidden />
+      <span>Settings</span>
+    </SidebarMenuButton>
+  );
+}
+
 export function Shell() {
   const { slug } = useParams<{ slug: string }>();
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
   const { admin, settings, user, syncNow, signOut } = useSession();
+  const isMobile = useIsMobile();
   const [showProfile, setShowProfile] = useState(false);
 
   const available = visiblePrograms(admin, settings.hiddenPrograms);
@@ -222,25 +252,11 @@ export function Shell() {
                                 : 'text-muted-foreground hover:bg-white/[0.04] hover:text-foreground',
                             )}
                           >
-                            <NavLink
-                              to={{ pathname: `/${program.slug}`, search: params.toString() }}
-                              onClick={(e) => {
-                                const plain =
-                                  e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
-                                if (
-                                  plain &&
-                                  program.slug === 'dashboard' &&
-                                  location.pathname === '/calendar' &&
-                                  hasDashboardBackListener()
-                                ) {
-                                  e.preventDefault();
-                                  requestDashboardBack();
-                                }
-                              }}
-                            >
-                              <ProgramIcon slug={program.slug} />
-                              <span>{program.name}</span>
-                            </NavLink>
+                            <ProgramNavLink
+                              program={program}
+                              search={params.toString()}
+                              pathname={location.pathname}
+                            />
                           </SidebarMenuButton>
                         </SidebarMenuItem>
                       );
@@ -253,14 +269,7 @@ export function Shell() {
             <SidebarFooter className="border-t border-white/[0.06] pt-3">
               <SidebarMenu>
                 <SidebarMenuItem>
-                  <SidebarMenuButton
-                    tooltip="Settings"
-                    onClick={() => setShowProfile(true)}
-                    className="h-10 gap-3 text-[14px] text-muted-foreground hover:bg-white/[0.04] hover:text-foreground"
-                  >
-                    <Settings size={18} aria-hidden />
-                    <span>Settings</span>
-                  </SidebarMenuButton>
+                  <SettingsButton onOpen={() => setShowProfile(true)} />
                 </SidebarMenuItem>
               </SidebarMenu>
 
@@ -308,9 +317,19 @@ export function Shell() {
               : 'transition-[opacity,translate,scale] duration-700 ease-[cubic-bezier(0.16,1,0.3,1)]',
           )}
         >
-          <header {...{ [ATTR.header]: '' }} className="flex h-16 shrink-0 items-center justify-between gap-4 border-b border-white/[0.06] bg-black/60 px-4 backdrop-blur sm:px-6">
+          <header
+            {...{ [ATTR.header]: '' }}
+            style={
+              isMobile
+                ? { height: 'calc(4rem + env(safe-area-inset-top))', paddingTop: 'env(safe-area-inset-top)' }
+                : undefined
+            }
+            className="flex h-16 shrink-0 items-center justify-between gap-4 border-b border-white/[0.06] bg-black/60 px-4 backdrop-blur sm:px-6"
+          >
             <div className="flex min-w-0 items-center gap-3">
-              <SidebarTrigger className="raised size-9 rounded-md" aria-label="Toggle navigation" />
+              {!isMobile && (
+                <SidebarTrigger className="raised size-9 rounded-md" aria-label="Toggle navigation" />
+              )}
               <h1 className="truncate text-[18px] font-semibold tracking-[-0.02em] text-foreground">
                 {primary.name}
               </h1>
@@ -347,7 +366,11 @@ export function Shell() {
 
           {showProfile && <ProfileScreen onClose={() => setShowProfile(false)} />}
 
-          <main {...{ [ATTR.main]: '' }} tabIndex={-1} className="min-h-0 flex-1 outline-none">
+          <main
+            {...{ [ATTR.main]: '' }}
+            tabIndex={-1}
+            style={isMobile ? { paddingBottom: 'calc(56px + env(safe-area-inset-bottom))' } : undefined}
+            className="min-h-0 flex-1 outline-none">
             <SplitView
               primary={renderProgram(primary, { paneWidth: secondary ? 'split' : 'full' })}
               secondary={secondary ? renderProgram(secondary, { paneWidth: 'split' }) : null}
@@ -366,6 +389,8 @@ export function Shell() {
           )}
         </div>
       </SidebarInset>
+
+      {isMobile && <MobileTabBar onOpenSettings={() => setShowProfile(true)} />}
 
       <SheetLiftOverlay />
 

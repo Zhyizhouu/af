@@ -11,9 +11,11 @@
   color: var(--c-ink);
 }
 
-@media (max-width: 640px) {
+@media (max-width: 767px) {
+  /* Fit between the What's next strip and the tab bar so the chips stay on screen. */
   .desk-stage {
-    min-height: 560px;
+    height: calc(100dvh - 300px - env(safe-area-inset-bottom));
+    min-height: 320px;
   }
 }
 
@@ -221,4 +223,97 @@
 .desk-stage:focus,
 .desk-panel-title:focus {
   outline: none;
+}
+
+.desk-hint {
+  position: absolute;
+  z-index: 1;
+  top: 12px;
+  left: 12px;
+  margin: 0;
+  padding: 5px 9px;
+  background: var(--c-panel);
+  border: 1px solid var(--c-line);
+  border-radius: var(--c-radius-sm);
+  font-size: 12px;
+  color: var(--c-ink-2);
+  pointer-events: none;
+}
+
+.desk-zoom {
+  position: absolute;
+  z-index: 1;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  flex-direction: column;
+  background: var(--c-panel);
+  border: 1px solid var(--c-line-strong);
+  border-radius: var(--c-radius-sm);
+  overflow: hidden;
+}
+
+.desk-zoom button {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  font: inherit;
+  font-size: 18px;
+  color: var(--c-ink);
+  background: var(--c-panel);
+  border: 0;
+  cursor: pointer;
+}
+
+.desk-zoom button + button {
+  border-top: 1px solid var(--c-line);
+}
+
+.desk-chips {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  right: 0;
+  bottom: 12px;
+  display: flex;
+  gap: 6px;
+  padding: 0 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.desk-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.desk-chips button {
+  flex: none;
+  height: 36px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--c-ink);
+  background: var(--c-panel);
+  border: 1px solid var(--c-line-strong);
+  border-radius: var(--c-radius-sm);
+  cursor: pointer;
+}
+
+.desk-chips button[aria-pressed='true'] {
+  color: var(--c-accent);
+  border-color: var(--c-accent);
+  font-weight: 600;
+}
+
+@media (hover: hover) {
+  .desk-zoom button:hover,
+  .desk-chips button:hover {
+    background: linear-gradient(var(--c-hover), var(--c-hover)), var(--c-panel);
+  }
+}
+
+.desk-zoom button:focus-visible,
+.desk-chips button:focus-visible {
+  outline: 2px solid var(--c-focus);
+  outline-offset: -2px;
 }

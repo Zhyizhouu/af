@@ -97,7 +97,7 @@ export function HabitsScreen() {
 
   return (
     <div className="page px-4! py-4! md:px-8! md:py-6! font-sans text-foreground">
-      <div className="flex items-center gap-2">
+      <div className="mb-4 flex items-center gap-2">
         <span className="page__spacer" />
         <Button variant="gradient" className="max-md:h-11" onClick={() => setEditing('new')}>
           <Plus size={16} aria-hidden />
