@@ -57,10 +57,14 @@ describe('DateToolbar', () => {
     expect(root).toHaveClass('mb-4', 'gap-x-3', 'gap-y-2.5', 'flex-wrap');
   });
 
-  it('sizes only buttons at 13px so the date input keeps its 16px phone size', () => {
+  it('sizes only buttons at 13px so fields keep their 16px phone size', () => {
     const css = readFileSync(resolve(__dirname, 'DateToolbar.css'), 'utf8');
     const rules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter((m) => /font-size/.test(m[2] ?? ''));
     expect(rules.length).toBeGreaterThan(0);
-    for (const m of rules) expect((m[1] ?? '').trim()).toMatch(/button\.dt-ctl$/);
+    for (const m of rules) {
+      const selector = (m[1] ?? '').trim();
+      if (/\.dt-select$/.test(selector)) expect(m[2]).toMatch(/font-size:\s*16px/);
+      else expect(selector).toMatch(/button\.dt-ctl$/);
+    }
   });
 });

@@ -79,7 +79,7 @@ describe('CalendarScreen to-dos', () => {
   it('docks a clashing to-do on the event in a narrow pane and ticks it from the panel', async () => {
     await addTodo(todoText, today, { time: '10:00' });
     render(<CalendarScreen paneWidth="split" />);
-    fireEvent.click(screen.getByRole('button', { name: 'D' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Day' }));
 
     const pill = await screen.findByRole('button', { name: `1 to-do during ${eventTitle}` });
     expect(pill).toHaveTextContent('1');
@@ -158,7 +158,7 @@ describe('CalendarScreen to-dos', () => {
     await addTodo(chipText, today);
     await addTodo(todoText, today, { time: '10:00' });
     render(<CalendarScreen paneWidth="split" />);
-    fireEvent.click(screen.getByRole('button', { name: 'D' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Day' }));
 
     expect(await screen.findByRole('group', { name: 'All day' })).toBeInTheDocument();
     const pill = await screen.findByRole('button', { name: `1 to-do during ${eventTitle}` });
@@ -179,7 +179,7 @@ describe('CalendarScreen to-dos', () => {
     window.innerWidth = 375;
     await addTodo('Lunch call', today, { time: '15:20' });
     render(<CalendarScreen />);
-    fireEvent.click(screen.getByRole('button', { name: 'Week' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'View' }), { target: { value: 'week' } });
 
     const pill = await screen.findByRole('button', { name: '1 to-do around 15:00' });
     expect(screen.queryByRole('checkbox', { name: 'Lunch call' })).not.toBeInTheDocument();
@@ -191,7 +191,7 @@ describe('CalendarScreen to-dos', () => {
     await addTodo('First chore', today);
     await addTodo('Second chore', today);
     render(<CalendarScreen paneWidth="split" />);
-    fireEvent.click(screen.getByRole('button', { name: 'D' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Day' }));
 
     const strip = await screen.findByRole('group', { name: 'All day' });
     const first = within(strip).getByRole('checkbox', { name: 'First chore' });
@@ -232,7 +232,7 @@ describe('CalendarScreen compact week docks', () => {
     await addTodo('During one', today, { time: '10:20' });
     await addTodo('Free one', today, { time: '10:50' });
     render(<CalendarScreen />);
-    fireEvent.click(screen.getByRole('button', { name: 'Week' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'View' }), { target: { value: 'week' } });
 
     const pill = await screen.findByRole('button', { name: '2 to-dos during Standup' });
     expect(pill).toHaveTextContent('2');
@@ -249,7 +249,7 @@ describe('CalendarScreen compact week docks', () => {
     await addTodo('During late', today, { time: '10:50' });
     await addTodo('Next hour', today, { time: '11:20' });
     render(<CalendarScreen />);
-    fireEvent.click(screen.getByRole('button', { name: 'Week' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'View' }), { target: { value: 'week' } });
 
     expect(await screen.findByRole('button', { name: '2 to-dos during Late sync' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /around 11:00/ })).not.toBeInTheDocument();
@@ -262,7 +262,7 @@ describe('CalendarScreen compact week docks', () => {
     await addTodo('Early free', today, { time: '10:05' });
     await addTodo('Next hour', today, { time: '11:20' });
     render(<CalendarScreen />);
-    fireEvent.click(screen.getByRole('button', { name: 'Week' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'View' }), { target: { value: 'week' } });
 
     fireEvent.click(await screen.findByRole('button', { name: '3 to-dos during Late sync' }));
 
@@ -279,7 +279,7 @@ describe('CalendarScreen compact week untimed to-dos', () => {
     window.innerWidth = 375;
     await addTodo('Untimed one', today);
     render(<CalendarScreen />);
-    fireEvent.click(screen.getByRole('button', { name: 'Week' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'View' }), { target: { value: 'week' } });
 
     expect(await screen.findByRole('checkbox', { name: 'Untimed one' })).toBeInTheDocument();
     expect(screen.queryByText('Untimed one')).not.toBeInTheDocument();

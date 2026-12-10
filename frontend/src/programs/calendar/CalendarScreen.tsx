@@ -56,12 +56,15 @@ import './calendar.css';
  */
 export function CalendarScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 'split' }) {
   const { revision, requestSync } = useSession();
-  const narrow = useIsMobile() || paneWidth === 'split';
+  const phone = useIsMobile();
+  const narrow = phone || paneWidth === 'split';
 
   const incoming = (useLocation().state as { view?: CalendarView } | null)?.view;
   const [view, setView] = useState<CalendarView>(() => {
     if (!incoming || !Object.hasOwn(viewLabels, incoming)) return 'month';
-    // A split pane has no week view; the nearest grid view keeps the lift working.
+    // Phones and split panes have no year view; a split pane has no week view
+    // either. The nearest view keeps the lift working.
+    if (narrow && incoming === 'year') return 'month';
     return paneWidth === 'split' && incoming === 'week' ? 'threeDay' : incoming;
   });
   const [anchor, setAnchor] = useState(() => dayKey(new Date()));
@@ -152,13 +155,16 @@ export function CalendarScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 's
   const views: CalendarView[] =
     paneWidth === 'split'
       ? ['month', 'threeDay', 'day']
+      : phone
+      ? ['month', 'week', 'threeDay', 'day']
       : ['year', 'month', 'week', 'threeDay', 'day'];
 
   return (
     <div {...{ [ATTR.view]: view }} className="page page--tall cal px-4! py-4! md:px-8! md:py-6! font-sans text-foreground">
       <div {...{ [ATTR.toolbar]: '' }}>
         <DateToolbar
-          label={rangeLabel(view, anchor)}
+          compact={phone}
+          label={phone ? phoneRangeLabel(view, anchor) : rangeLabel(view, anchor)}
           onPrev={() => setAnchor(stepAnchor(view, anchor, -1))}
           onNext={() => setAnchor(stepAnchor(view, anchor, 1))}
           onToday={() => {
@@ -168,14 +174,19 @@ export function CalendarScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 's
           }}
           views={views.map((option) => ({
             id: option,
-            label: paneWidth === 'split' ? viewLabels[option].short : viewLabels[option].label,
+            label: narrow ? viewLabels[option].short : viewLabels[option].label,
+            title: narrow ? viewLabels[option].label : undefined,
           }))}
           view={view}
           onView={setView}
           trailing={
-            <Button className="dt-ctl" onClick={() => setEditing({ start: withHour(selected, 9) })}>
-              <Plus size={16} aria-hidden />
-              New event
+            <Button
+              className={phone ? 'dt-ctl dt-square' : 'dt-ctl'}
+              aria-label={phone ? 'New event' : undefined}
+              onClick={() => setEditing({ start: withHour(selected, 9) })}
+            >
+              <Plus size={phone ? 18 : 16} aria-hidden />
+              {!phone && 'New event'}
             </Button>
           }
         />
@@ -257,6 +268,19 @@ function rangeLabel(view: CalendarView, anchor: Date): string {
   if (view === 'month') return monthFormat.format(anchor);
   const { start, end } = visibleRange(view, anchor);
   return view === 'day' ? dayStamp.format(start) : `${dayStamp.format(start)} – ${dayStamp.format(end)}`;
+}
+
+const weekdayShort = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
+const shortMonth = new Intl.DateTimeFormat(undefined, { month: 'short', year: 'numeric' });
+const dayMonth = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
+
+/** Fits the one-row phone toolbar: "Dec 2026", "Thu 10 Dec", "7-13 Dec", "30 Nov-2 Dec". */
+function phoneRangeLabel(view: CalendarView, anchor: Date): string {
+  if (view === 'month' || view === 'year') return shortMonth.format(anchor);
+  const { start, end } = visibleRange(view, anchor);
+  if (view === 'day') return dayStamp.format(start);
+  const head = start.getMonth() === end.getMonth() ? String(start.getDate()) : dayMonth.format(start);
+  return `${head}\u2013${dayMonth.format(end)}`;
 }
 
 const withHour = (day: Date, hour: number) =>
@@ -355,8 +379,7 @@ function MonthView({
 
   return (
     <div className="surface-3d shrink-0 rounded-2xl p-5">
-      <span className="text-[15px] font-semibold">{monthFormat.format(anchor)}</span>
-      <div className="mt-4 grid grid-cols-7 gap-1 text-center">
+      <div className="grid grid-cols-7 gap-1 text-center">
         {weekdayShortMonFirst.map((name) => (
           <span key={name} className="text-[11px] tracking-wide text-muted-foreground uppercase">
             {name}
@@ -701,7 +724,7 @@ function TimeGrid({
                   isToday ? 'text-foreground' : 'text-muted-foreground',
                 )}
               >
-                {dayStamp.format(day).split(',')[0]}
+                {weekdayShort.format(day)}
               </span>
               <span
                 className={cn(

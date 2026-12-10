@@ -22,3 +22,56 @@
   width: var(--dt-h);
   padding: 0;
 }
+
+/* Phones: two rows. Arrows, label and Today on top; the view switch fills the
+   second row with the extra control or trailing action beside it. Assumes at
+   most one of `extra` and `trailing` is given. */
+@media (max-width: 767px) {
+  .date-toolbar:not(.date-toolbar--compact) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'nav label today'
+      'seg seg side';
+    column-gap: 10px;
+  }
+  .date-toolbar .dt-mid {
+    display: contents;
+  }
+  .date-toolbar .dt-nav { grid-area: nav; }
+  .date-toolbar .dt-label { grid-area: label; min-width: 0; }
+  .date-toolbar .dt-today { grid-area: today; }
+  .date-toolbar .dt-side { grid-area: side; z-index: 1; justify-self: end; margin-left: 0; }
+  .date-toolbar .seg {
+    grid-row: 2;
+    grid-column: 1 / 3;
+    display: flex;
+  }
+  .date-toolbar .seg__item {
+    flex: 1;
+    padding: 0 8px;
+  }
+  /* With no side control the switch runs the full row. */
+  .date-toolbar:not(:has(.dt-side)) .seg {
+    grid-column: 1 / -1;
+  }
+}
+
+.date-toolbar .dt-chev {
+  width: 32px;
+  flex-shrink: 0;
+}
+
+.date-toolbar .dt-select {
+  appearance: none;
+  flex-shrink: 0;
+  padding: 0 26px 0 10px;
+  border: 1px solid var(--c-line-strong);
+  background: var(--c-panel)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23777' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+    no-repeat right 9px center;
+  color: var(--c-ink);
+  font: inherit;
+  font-size: 16px; /* iOS zooms into any focused field under 16px */
+  font-weight: 500;
+}

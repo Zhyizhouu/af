@@ -2,7 +2,8 @@ import './SegmentedControl.css';
 
 type Props<T extends string> = {
   label: string;
-  options: readonly { id: T; label: string }[];
+  /** `title` names a shortened label for screen readers and the hover tip. */
+  options: readonly { id: T; label: string; title?: string }[];
   value: T;
   onChange: (id: T) => void;
   size?: 'toolbar' | 'default' | 'compact';
@@ -18,6 +19,8 @@ export function SegmentedControl<T extends string>({ label, options, value, onCh
           key={option.id}
           type="button"
           aria-pressed={value === option.id}
+          aria-label={option.title}
+          title={option.title}
           disabled={disabled}
           onClick={() => onChange(option.id)}
           className="seg__item"
