@@ -36,7 +36,7 @@ export function DateToolbar<T extends string>({
 }: Props<T>) {
   if (compact) {
     return (
-      <div className="date-toolbar date-toolbar--compact mb-3 flex items-center gap-2">
+      <div className="date-toolbar date-toolbar--compact mb-3 flex items-center gap-1.5">
         <div className="flex min-w-0 flex-1 items-center">
           <Button variant="ghost" size="icon" className="dt-ctl dt-chev" aria-label={prevLabel} onClick={onPrev}>
             <ChevronLeft size={18} aria-hidden />

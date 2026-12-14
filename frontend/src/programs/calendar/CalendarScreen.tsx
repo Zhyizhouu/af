@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { Plus } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { cn } from 'cn';
@@ -34,6 +34,8 @@ import {
 } from './store';
 import { ATTR } from '../../app/transition/attrs';
 import { EventEditor } from './EventEditor';
+import { EventDetails } from './EventDetails';
+import { dropTimes } from './drag';
 import {
   DockPanel,
   DockPill,
@@ -73,6 +75,7 @@ export function CalendarScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 's
   const [categories, setCategories] = useState<EventCategory[]>([...builtInCategories]);
   const [selected, setSelected] = useState<Date>(() => dayKey(new Date()));
   const [editing, setEditing] = useState<{ id?: string; start: Date } | null>(null);
+  const [viewing, setViewing] = useState<AgendaEntry | null>(null);
 
   const range = useMemo(() => visibleRange(view, anchor), [view, anchor]);
 
@@ -136,6 +139,7 @@ export function CalendarScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 's
       setAgendaTick((n) => n + 1);
       requestSync();
       setEditing(null);
+      setViewing(null);
     },
     [requestSync],
   );
@@ -225,6 +229,21 @@ export function CalendarScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 's
             narrow={narrow}
             onTick={(id) => void tick(id)}
             onSlot={(start) => setEditing({ start })}
+            onOpen={setViewing}
+            onMove={(entry, start, end) =>
+              void commit(() =>
+                saveEvent({
+                  id: entry.id,
+                  title: entry.title,
+                  start,
+                  end,
+                  notes: entry.subtitle,
+                  allDay: false,
+                  category: entry.category,
+                  reminderMinutes: entry.reminderMinutes,
+                }),
+              )
+            }
           />
         )}
 
@@ -236,12 +255,23 @@ export function CalendarScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 's
             categories={categories}
             touch={narrow}
             onTick={(id) => void tick(id)}
-            onEdit={(entry) =>
-              entry.kind === 'event' ? setEditing({ id: entry.id, start: entry.start }) : undefined
-            }
+            onEdit={setViewing}
           />
         )}
       </div>
+
+      {viewing && !editing && (
+        <EventDetails
+          entry={viewing}
+          categories={categories}
+          onClose={() => setViewing(null)}
+          onEdit={() => {
+            setEditing({ id: viewing.id, start: viewing.start });
+            setViewing(null);
+          }}
+          onDelete={() => void commit(() => deleteEvent(viewing.id))}
+        />
+      )}
 
       {editing && (
         <EventEditor
@@ -653,6 +683,8 @@ function TimeGrid({
   narrow,
   onTick,
   onSlot,
+  onOpen,
+  onMove,
 }: {
   range: { start: Date; end: Date };
   entries: AgendaEntry[];
@@ -662,6 +694,8 @@ function TimeGrid({
   narrow: boolean;
   onTick: (id: string) => void;
   onSlot: (start: Date) => void;
+  onOpen: (entry: AgendaEntry) => void;
+  onMove: (entry: AgendaEntry, start: Date, end: Date) => void;
 }) {
   const days = useMemo(() => {
     const list: Date[] = [];
@@ -755,6 +789,7 @@ function TimeGrid({
               touch={narrow}
               dense={compact}
               onTick={onTick}
+              onOpen={onOpen}
             />
           ))}
         </div>
@@ -837,6 +872,8 @@ function TimeGrid({
                   place={place}
                   past={entry.end.getTime() < now.getTime()}
                   docked={docks.some((dock) => dock.id === entry.id)}
+                  onOpen={onOpen}
+                  onMove={onMove}
                 />
               );
             })}
@@ -861,6 +898,21 @@ function TimeGrid({
   );
 }
 
+const dragSlop = { mouse: 4, touch: 6 };
+const longPressMs = 350;
+
+interface Preview {
+  mode: 'move' | 'resize';
+  deltaMinutes: number;
+  deltaDays: number;
+  dx: number;
+}
+
+const hhmm = (date: Date, day: Date): string => {
+  const minutes = Math.round((date.getTime() - day.getTime()) / 60_000);
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+};
+
 /** One timed event in its lane, clipped at midnight; `docked` leaves room for its to-do pill. */
 function EventBlock({
   entry,
@@ -868,35 +920,289 @@ function EventBlock({
   place,
   past,
   docked,
+  onOpen,
+  onMove,
 }: {
   entry: AgendaEntry;
   categories: EventCategory[];
   place: { left: string; width: string };
   past: boolean;
   docked: boolean;
+  onOpen: (entry: AgendaEntry) => void;
+  onMove: (entry: AgendaEntry, start: Date, end: Date) => void;
 }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [active, setActive] = useState(false);
+  const activeRef = useRef(false);
+  const suppress = useRef(false);
+  const gesture = useRef<{
+    id: number;
+    x: number;
+    y: number;
+    touch: boolean;
+    mode: 'move' | 'resize';
+    started: boolean;
+    timer: number | undefined;
+    last: Preview;
+  } | null>(null);
+
+  const startKey = entry.start.getTime();
+  const endKey = entry.end.getTime();
+  useEffect(() => {
+    setPreview(null);
+  }, [startKey, endKey]);
+
   const startMinutes = minutesOf(entry.start);
-  const spanMinutes = Math.min((entryEnd(entry) - entry.start.getTime()) / 60_000, 24 * 60 - startMinutes);
+  const naturalEnd = entryEnd(entry);
+  const draggable =
+    entry.kind === 'event' &&
+    !entry.allDay &&
+    naturalEnd - startKey <= (24 * 60 - startMinutes) * 60_000;
+
+  const shown = preview
+    ? dropTimes({
+        start: entry.start,
+        end: new Date(naturalEnd),
+        mode: preview.mode,
+        deltaMinutes: preview.deltaMinutes,
+        deltaDays: preview.deltaDays,
+      })
+    : null;
+  const shownStartMinutes = shown ? minutesOf(shown.start) : startMinutes;
+  const spanMinutes = shown
+    ? Math.round((shown.end.getTime() - shown.start.getTime()) / 60_000)
+    : Math.min((naturalEnd - startKey) / 60_000, 24 * 60 - startMinutes);
   const color = entryColour(entry, categories);
   const height = (spanMinutes / 60) * hourHeight - 2;
   const note = entry.subtitle?.split('\n').map((line) => line.trim()).find(Boolean);
   const stacked = height >= 48;
   const tint = hexToRgba(color, past ? 0.07 : 0.14);
+  const when = shown
+    ? `${hhmm(shown.start, withHour(shown.start, 0))} - ${hhmm(shown.end, withHour(shown.start, 0))}`
+    : `${clock.format(entry.start)} - ${clock.format(new Date(naturalEnd))}`;
+
+  // Touch drags run on touch events, not pointer events: iOS sends pointercancel
+  // once its pan recogniser wakes, even when the touchmove is cancelled, so a
+  // pointer-driven long-press drag would drop mid-gesture and let the page scroll.
+  const touchApi = useRef<{
+    start: (x: number, y: number, target: EventTarget | null) => void;
+    move: (x: number, y: number) => boolean;
+    end: (save: boolean) => void;
+  }>({ start: () => {}, move: () => false, end: () => {} });
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    const onStart = (event: TouchEvent) => {
+      const t = event.touches[0];
+      if (event.touches.length === 1 && t) touchApi.current.start(t.clientX, t.clientY, event.target);
+      else touchApi.current.end(false);
+    };
+    const onMove = (event: TouchEvent) => {
+      const t = event.touches[0];
+      if (t && touchApi.current.move(t.clientX, t.clientY) && event.cancelable) event.preventDefault();
+    };
+    const onEnd = () => touchApi.current.end(true);
+    const onCancel = () => touchApi.current.end(false);
+    node.addEventListener('touchstart', onStart, { passive: true });
+    node.addEventListener('touchmove', onMove, { passive: false });
+    node.addEventListener('touchend', onEnd);
+    node.addEventListener('touchcancel', onCancel);
+    return () => {
+      node.removeEventListener('touchstart', onStart);
+      node.removeEventListener('touchmove', onMove);
+      node.removeEventListener('touchend', onEnd);
+      node.removeEventListener('touchcancel', onCancel);
+    };
+  }, []);
+
+  const finish = useCallback((save: boolean) => {
+    const g = gesture.current;
+    if (!g) return;
+    window.clearTimeout(g.timer);
+    gesture.current = null;
+    const wasDragging = g.started;
+    activeRef.current = false;
+    setActive(false);
+    if (ref.current?.hasPointerCapture?.(g.id)) ref.current.releasePointerCapture(g.id);
+    if (!wasDragging) return;
+    suppress.current = true;
+    window.setTimeout(() => {
+      suppress.current = false;
+    }, 100);
+    const next = dropTimes({
+      start: entry.start,
+      end: new Date(naturalEnd),
+      mode: g.last.mode,
+      deltaMinutes: g.last.deltaMinutes,
+      deltaDays: g.last.deltaDays,
+    });
+    const changed = next.start.getTime() !== startKey || next.end.getTime() !== naturalEnd;
+    if (save && changed) {
+      onMove(entry, next.start, next.end);
+    } else {
+      setPreview(null);
+    }
+  }, [entry, naturalEnd, startKey, onMove]);
+
+  useEffect(() => {
+    if (!active) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      finish(false);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [active, finish]);
+
+  useEffect(
+    () => () => {
+      window.clearTimeout(gesture.current?.timer);
+    },
+    [],
+  );
+
+  const begin = (g: NonNullable<typeof gesture.current>) => {
+    g.started = true;
+    activeRef.current = true;
+    setActive(true);
+    if (!g.touch) ref.current?.setPointerCapture?.(g.id);
+    setPreview(g.last);
+  };
+
+  const startGesture = (id: number, x: number, y: number, touch: boolean, target: EventTarget | null) => {
+    const g = {
+      id,
+      x,
+      y,
+      touch,
+      mode: (target as HTMLElement | null)?.closest?.('[data-resize]') ? ('resize' as const) : ('move' as const),
+      started: false,
+      timer: undefined as number | undefined,
+      last: { mode: 'move' as 'move' | 'resize', deltaMinutes: 0, deltaDays: 0, dx: 0 },
+    };
+    g.last.mode = g.mode;
+    gesture.current = g;
+    if (touch) g.timer = window.setTimeout(() => gesture.current === g && begin(g), longPressMs);
+  };
+
+  const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (!draggable || event.pointerType === 'touch' || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    startGesture(event.pointerId, event.clientX, event.clientY, false, event.target);
+  };
+
+  /** Follows the pointer; true while a drag is live, so touch can cancel the page scroll. */
+  const moveGesture = (clientX: number, clientY: number): boolean => {
+    const g = gesture.current;
+    if (!g) return false;
+    const moveX = clientX - g.x;
+    const moveY = clientY - g.y;
+    if (!g.started) {
+      const far = Math.hypot(moveX, moveY) >= (g.touch ? dragSlop.touch : dragSlop.mouse);
+      if (!far) return false;
+      if (g.touch) {
+        window.clearTimeout(g.timer);
+        gesture.current = null;
+        return false;
+      }
+      begin(g);
+    }
+    let deltaDays = 0;
+    let dx = 0;
+    if (g.mode === 'move') {
+      const own = ref.current?.closest<HTMLElement>(`[${ATTR.col}]`);
+      const cols = Array.from(
+        ref.current?.closest<HTMLElement>(`[${ATTR.grid}]`)?.querySelectorAll<HTMLElement>(`[${ATTR.col}]`) ?? [],
+      );
+      const from = own ? cols.indexOf(own) : -1;
+      if (own && from >= 0 && cols.length > 0) {
+        let to = cols.findIndex((col) => {
+          const rect = col.getBoundingClientRect();
+          return clientX >= rect.left && clientX < rect.right;
+        });
+        if (to < 0) {
+          const first = cols[0]!.getBoundingClientRect();
+          to = clientX < first.left ? 0 : cols.length - 1;
+        }
+        deltaDays = to - from;
+        dx = cols[to]!.getBoundingClientRect().left - own.getBoundingClientRect().left;
+      }
+    }
+    g.last = { mode: g.mode, deltaMinutes: (moveY / hourHeight) * 60, deltaDays, dx };
+    setPreview(g.last);
+    return true;
+  };
+
+  const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    if (gesture.current && !gesture.current.touch && gesture.current.id === event.pointerId) {
+      moveGesture(event.clientX, event.clientY);
+    }
+  };
+
+  touchApi.current = {
+    start: (x, y, target) => {
+      if (draggable) startGesture(-1, x, y, true, target);
+    },
+    move: (x, y) => (gesture.current?.touch ? moveGesture(x, y) : false),
+    end: (save) => {
+      if (gesture.current?.touch) finish(save);
+    },
+  };
+
+  const onPointerUp = (event: PointerEvent<HTMLDivElement>) => {
+    if (gesture.current && !gesture.current.touch && gesture.current.id === event.pointerId) finish(true);
+  };
+
+  const onPointerCancel = (event: PointerEvent<HTMLDivElement>) => {
+    if (gesture.current && !gesture.current.touch && gesture.current.id === event.pointerId) finish(false);
+  };
+
   return (
     <div
-      className={cn('absolute z-[2] overflow-hidden rounded-lg px-2.5 py-1.5 text-[12px]', docked && 'pr-12')}
+      ref={ref}
+      role="button"
+      tabIndex={0}
+      aria-label={`${entry.title}, ${when}`}
+      className={cn(
+        'group absolute z-[2] cursor-pointer overflow-hidden rounded-lg px-2.5 py-1.5 text-[12px] select-none',
+        docked && 'pr-12',
+        active && 'cursor-grabbing',
+      )}
       style={{
-        top: (startMinutes / 60) * hourHeight,
+        top: (shownStartMinutes / 60) * hourHeight,
         height,
         ...place,
         backgroundColor: 'var(--c-panel)',
         backgroundImage: `linear-gradient(${tint}, ${tint})`,
         border: `1px solid ${hexToRgba(color, past ? 0.2 : 0.35)}`,
         color: past ? 'var(--c-ink-3)' : toneText(color),
+        transform: preview?.dx ? `translateX(${preview.dx}px)` : undefined,
+        touchAction: active ? 'none' : undefined,
+        WebkitTouchCallout: 'none',
+        ...(active ? { zIndex: 4 } : null),
       }}
       title={note ? `${entry.title}\n${entry.subtitle}` : entry.title}
+      onClick={() => {
+        if (suppress.current) {
+          suppress.current = false;
+          return;
+        }
+        onOpen(entry);
+      }}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return;
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          onOpen(entry);
+        }
+      }}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerCancel}
     >
-      {note && !stacked ? (
+      {note && !stacked && !preview ? (
         <div className="flex min-w-0 items-baseline">
           <span className="min-w-0 truncate font-semibold" style={{ flex: '0 1 auto' }}>
             {entry.title}
@@ -906,7 +1212,8 @@ function EventBlock({
       ) : (
         <span className="block truncate font-semibold">{entry.title}</span>
       )}
-      {note && stacked && (
+      {preview && <span className="block font-mono text-[10.5px] tabular-nums">{when}</span>}
+      {note && stacked && !preview && (
         <span
           className="block overflow-hidden text-[11.5px] leading-[1.35] opacity-80"
           style={{
@@ -919,6 +1226,20 @@ function EventBlock({
         </span>
       )}
       {past && <span className="sr-only">Ended</span>}
+      {draggable && (
+        <div
+          {...{ 'data-resize': '' }}
+          aria-hidden="true"
+          className="absolute inset-x-0 bottom-0 h-2 cursor-ns-resize pointer-coarse:h-4"
+        >
+          <span
+            className={cn(
+              'mx-auto mt-[3px] block h-[2px] w-6 rounded-full bg-current opacity-0 group-hover:opacity-50 pointer-coarse:mt-[9px] pointer-coarse:opacity-30',
+              active && preview?.mode === 'resize' && 'opacity-60',
+            )}
+          />
+        </div>
+      )}
     </div>
   );
 }
@@ -942,12 +1263,14 @@ function AllDayCell({
   touch,
   dense,
   onTick,
+  onOpen,
 }: {
   layout: DayLayout;
   categories: EventCategory[];
   touch: boolean;
   dense: boolean;
   onTick: (id: string) => void;
+  onOpen: (entry: AgendaEntry) => void;
 }) {
   const chips = [
     ...layout.allDayEntries.map((entry) => ({ kind: 'entry' as const, entry })),
@@ -978,14 +1301,16 @@ function AllDayCell({
         }
         const color = entryColour(chip.entry, categories);
         return (
-          <div
+          <button
             key={chip.entry.id}
-            className="truncate rounded-[var(--c-radius-sm,4px)] px-2 py-0.5 text-[11px] font-medium"
+            type="button"
+            className="truncate rounded-[var(--c-radius-sm,4px)] px-2 py-0.5 text-left text-[11px] font-medium"
             style={{ background: hexToRgba(color, 0.22), color: toneText(color) }}
             title={chip.entry.title}
+            onClick={() => onOpen(chip.entry)}
           >
             {chip.entry.title}
-          </div>
+          </button>
         );
       })}
       {chips.length > maxChips && (

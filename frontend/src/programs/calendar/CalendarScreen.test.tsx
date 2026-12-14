@@ -411,3 +411,34 @@ describe('CalendarScreen transition hooks', () => {
     expect(container.querySelector('[data-cal-view]')?.getAttribute('data-cal-view')).toBe('month');
   });
 });
+
+describe('CalendarScreen details', () => {
+  it('opens details from an event in the day view, then the editor from Edit', async () => {
+    await saveEvent({
+      title: 'With notes',
+      start: todoInstant(today, '13:00'),
+      end: todoInstant(today, '14:00'),
+      notes: 'Room 0712\nCollect phones',
+    });
+    render(<CalendarScreen />);
+    fireEvent.click(screen.getByRole('button', { name: 'Day' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: /^With notes, 13:00/ }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('With notes')).toBeInTheDocument();
+    expect(dialog.textContent).toContain('Collect phones');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Edit' }));
+    expect(await screen.findByLabelText('Title')).toHaveValue('With notes');
+  });
+
+  it('opens details from a month agenda row', async () => {
+    render(<CalendarScreen />);
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(eventTitle) }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(eventTitle)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Edit' })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getAllByRole('button', { name: 'Close' }).at(-1)!);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+});

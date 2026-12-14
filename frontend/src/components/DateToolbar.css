@@ -58,14 +58,14 @@
 }
 
 .date-toolbar .dt-chev {
-  width: 32px;
+  width: 26px;
   flex-shrink: 0;
 }
 
 .date-toolbar .dt-select {
   appearance: none;
   flex-shrink: 0;
-  padding: 0 26px 0 10px;
+  padding: 0 24px 0 9px;
   border: 1px solid var(--c-line-strong);
   background: var(--c-panel)
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23777' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
