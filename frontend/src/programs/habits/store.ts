@@ -1,6 +1,9 @@
 import { db, type HabitDayRow, type HabitRow } from '../../data/db';
 import { jakartaDayKey, recentDayKeys } from './time';
 
+export const habitsDoneOn = (habits: readonly HabitRow[], day: HabitDayRow | undefined): number =>
+  habits.filter((habit) => day?.completed.includes(habit.id)).length;
+
 /** Habits, in display order, tombstones excluded. */
 export async function listHabits(): Promise<HabitRow[]> {
   const habits = await db().habits.filter((row) => !row.deleted).toArray();

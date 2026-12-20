@@ -15,7 +15,7 @@ import {
   type Auth,
   type User,
 } from 'firebase/auth';
-import { getFirestore, type Firestore } from 'firebase/firestore';
+import { doc, getDoc, getFirestore, type Firestore } from 'firebase/firestore';
 
 /**
  * Firebase, against the same project the Flutter build uses.
@@ -102,26 +102,32 @@ export const idToken = async (): Promise<string | null> => {
 };
 
 /**
- * Whether this account holds the `admin` custom claim.
+ * Whether this account is an admin: the console-only document `admins/{uid}`
+ * exists.
  *
- * Read off the decoded ID token, whose signature Firebase has already checked —
- * so this is not the client deciding it is an admin, it is the client reading
- * what a signed token says. The claim cannot be written from here at all; only
- * the Admin SDK can set one, which is what makes it worth trusting.
+ * The rules let an account read only its own document and let nobody write
+ * one, so the document can only be added by hand in the Firebase console.
  *
  * What this governs is *drawing*, and drawing is not a security boundary. The
  * routes refuse a non-admin themselves; hiding the program only avoids
  * offering a button that would 403.
  *
- * `forceRefresh` matters after a claim changes: a token already in hand keeps
- * its old claims for up to an hour, so a freshly promoted admin would see
- * nothing until it expired.
+ * The last answer is kept per account, so the offline Home Screen app keeps
+ * the same programs when the read cannot reach the server.
  */
-export const isAdmin = async (forceRefresh = false): Promise<boolean> => {
+export const cachedAdmin = (uid: string): boolean => localStorage.getItem(`af.admin:${uid}`) === '1';
+
+export const isAdmin = async (): Promise<boolean> => {
   const user = auth().currentUser;
   if (!user) return false;
-  const result = await user.getIdTokenResult(forceRefresh);
-  return result.claims.admin === true;
+  const key = `af.admin:${user.uid}`;
+  try {
+    const snap = await getDoc(doc(firestore(), 'admins', user.uid));
+    localStorage.setItem(key, snap.exists() ? '1' : '0');
+    return snap.exists();
+  } catch {
+    return localStorage.getItem(key) === '1';
+  }
 };
 
 /**

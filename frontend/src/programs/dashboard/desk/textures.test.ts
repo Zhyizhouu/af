@@ -155,6 +155,17 @@ describe('habitRowAt', () => {
   });
 });
 
+describe('daily signature', () => {
+  const at = (ticked: number) =>
+    ({ daily: { ticked, total: 3, sections: [{ title: 'Morning', ticked, total: 3 }] } }) as unknown as DeskModel;
+
+  it('changes with the ticks and is stable otherwise', () => {
+    expect(sigs.daily(at(1))).not.toBe(sigs.daily(at(2)));
+    expect(sigs.daily(at(1))).toBe(sigs.daily(at(1)));
+    expect(sigs.daily({ daily: null } as unknown as DeskModel)).toBe('-');
+  });
+});
+
 describe('habits signature', () => {
   const m = { habitDayLabels: ['a'], habits: [{ id: 'h', name: 'Run', week: [1, null] }] } as unknown as DeskModel;
 

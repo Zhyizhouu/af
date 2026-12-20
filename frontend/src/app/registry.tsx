@@ -3,6 +3,9 @@ import { AudioScreen } from '../programs/audio/AudioScreen';
 import { DashboardScreen } from '../programs/dashboard/DashboardScreen';
 import { CalendarScreen } from '../programs/calendar/CalendarScreen';
 import { ChecklistsScreen } from '../programs/checklists/ChecklistsScreen';
+import { DailyScreen } from '../programs/daily/DailyScreen';
+import { EvaluationsScreen } from '../programs/evaluations/EvaluationsScreen';
+import { SetupScreen } from '../programs/setup/SetupScreen';
 import { HabitsScreen } from '../programs/habits/HabitsScreen';
 import { QrScreen } from '../programs/qr/QrScreen';
 import { TasksScreen } from '../programs/tasks/TasksScreen';
@@ -32,6 +35,12 @@ export function renderProgram(program: Program, options: PaneOptions) {
       return <CalendarScreen paneWidth={options.paneWidth} />;
     case 'checklists':
       return <ChecklistsScreen />;
+    case 'setup':
+      return <SetupScreen />;
+    case 'daily':
+      return <DailyScreen />;
+    case 'evaluations':
+      return <EvaluationsScreen />;
     case 'habits':
       return <HabitsScreen />;
     case 'tasks':

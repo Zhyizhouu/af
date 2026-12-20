@@ -23,6 +23,7 @@ const CHIPS: { id: DeskObjectId; label: string }[] = [
   { id: 'ledger', label: 'Work log' },
   { id: 'checklist', label: 'Checklists' },
   { id: 'timesheet', label: 'Time sheet' },
+  { id: 'daily', label: 'Daily' },
 ];
 
 const HINT_KEY = 'af.desk.dragHint';
@@ -220,7 +221,7 @@ function DeskStage({ onRetry }: { onRetry: () => void }) {
             )}
           </p>
           <div className="desk-grid">
-            {model && LISTED.map((id) => (
+            {model && LISTED.filter((id) => id !== 'daily' || model.daily).map((id) => (
               <button type="button" className="desk-card" key={id} onClick={(e) => open(id, e.currentTarget)}>
                 <span className="desk-card-title">{model.labels[id].title}</span>
                 <span className="desk-card-line">{model.labels[id].line}</span>
@@ -247,7 +248,7 @@ function DeskStage({ onRetry }: { onRetry: () => void }) {
       {!model && !error && <p className="desk-loading" role="status">Loading your desk</p>}
       {model && !note && (
         <div className="desk-keys">
-          {LISTED.map((id) => (
+          {LISTED.filter((id) => id !== 'daily' || model.daily).map((id) => (
             <button type="button" key={id} onClick={(e) => open(id, e.currentTarget)}>
               {`${model.labels[id].title}, ${model.labels[id].line}`}
             </button>
@@ -266,7 +267,7 @@ function DeskStage({ onRetry }: { onRetry: () => void }) {
             </button>
           </div>
           <div className="desk-chips">
-            {CHIPS.map(({ id, label }) => (
+            {CHIPS.filter(({ id }) => id !== 'daily' || model.daily).map(({ id, label }) => (
               <button
                 type="button"
                 key={id}

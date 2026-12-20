@@ -1,4 +1,5 @@
 import { db, type ChecklistItemRow, type ProctorSessionRow } from '../../data/db';
+import { jakartaDayKey } from '../habits/time';
 import { templateFor } from './template';
 
 /**
@@ -26,6 +27,7 @@ export async function createSession(input: {
   courseName: string;
   courseClass: string;
   reminderMinutes?: number;
+  items?: { section: string; label: string }[];
 }): Promise<ProctorSessionRow> {
   const now = Date.now();
   const session: ProctorSessionRow = {
@@ -46,7 +48,7 @@ export async function createSession(input: {
 
   await db().proctorSessions.put(session);
   await db().checklistItems.bulkPut(
-    templateFor(session.type).map((item, index) => ({
+    (input.items ?? templateFor(session.type)).map((item, index) => ({
       id: crypto.randomUUID(),
       sessionId: session.id,
       label: item.label,
@@ -155,3 +157,16 @@ export function bySection(items: ChecklistItemRow[]): [string, ChecklistItemRow[
 
 export const sessionLabel = (session: ProctorSessionRow): string =>
   [session.courseCode, session.courseName, session.courseClass].filter(Boolean).join(' · ');
+
+export async function nearestSession(
+  now: Date,
+  { todayOnly }: { todayOnly: boolean },
+): Promise<{ session: ProctorSessionRow; done: number; total: number } | null> {
+  const today = jakartaDayKey(now);
+  const session = (await listSessions('active'))
+    .filter((candidate) => !todayOnly || jakartaDayKey(new Date(candidate.dateTime)) === today)
+    .sort((a, b) => Math.abs(a.dateTime - now.getTime()) - Math.abs(b.dateTime - now.getTime()))[0];
+  if (!session) return null;
+  const items = await listItems(session.id);
+  return { session, done: items.filter((item) => item.isChecked).length, total: items.length };
+}

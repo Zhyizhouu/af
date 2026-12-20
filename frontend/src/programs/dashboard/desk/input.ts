@@ -35,8 +35,9 @@ export function attachInput(env: InputEnv): { cancel: () => void } {
     const r = cvs.getBoundingClientRect();
     ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
-    return ray.intersectObjects(pickables, false)[0] ?? null;
+    return ray.intersectObjects(pickables, false).find((hit) => shown(hit.object)) ?? null;
   }
+  const shown = (o: THREE.Object3D | null): boolean => o === null || (o.visible && shown(o.parent));
   const keyOf = (h: THREE.Intersection | null): { key: Id; face: boolean } | null => (h ? meta.get(h.object) ?? null : null);
   const pts = new Map<number, { x: number; y: number }>();
   let start = { x: 0, y: 0 };

@@ -8,6 +8,8 @@ vi.mock('../../../app/session', () => ({
 }));
 
 vi.mock('../../habits/store', () => ({
+  habitsDoneOn: (habits: { id: string }[], day: { completed: string[] } | undefined) =>
+    habits.filter((habit) => day?.completed.includes(habit.id)).length,
   listHabits: async () => [
     { id: 'h1', name: 'Run', toneIndex: 0, sortOrder: 0, createdAt: 0, updatedAt: 0, deleted: false },
     { id: 'h2', name: 'Read', toneIndex: 1, sortOrder: 1, createdAt: 0, updatedAt: 0, deleted: false },

@@ -68,6 +68,7 @@ vi.mock('firebase/firestore', async () => {
 
 const { db, openScope } = await import('./db');
 const { syncAll } = await import('./sync');
+const { versionFor } = await import('./lists');
 
 describe('sync', () => {
   beforeEach(async () => {
@@ -807,6 +808,22 @@ describe('sync', () => {
     });
   });
 
+  it('round trips a daily check through Firestore', async () => {
+    await db().dailyChecks.put({ id: '2026-12-20', day: '2026-12-20', ticked: ['a', 'b'], note: 'ok', updatedAt: 2000, deleted: false });
+
+    await syncAll('uid-1');
+
+    const pushed = written.get('users/uid-1/dailyChecks/2026-12-20')!;
+    await db().dailyChecks.clear();
+    remote.set('users/uid-1/dailyChecks/2026-12-20', { ...pushed, updatedAt: Timestamp.fromMillis(9000) });
+
+    await syncAll('uid-1');
+
+    expect(await db().dailyChecks.get('2026-12-20')).toEqual({
+      id: '2026-12-20', day: '2026-12-20', ticked: ['a', 'b'], note: 'ok', updatedAt: 9000, deleted: false,
+    });
+  });
+
   it('clamps a hostile goal document on the way in', async () => {
     remote.set('users/uid-1/goals/evil', {
       title: `  ${'x'.repeat(500)}  `,
@@ -833,5 +850,20 @@ describe('sync', () => {
       taskId: null,
     });
     expect(row.due).toBeNull();
+  });
+
+  it('does not apply a list version whose effectiveFrom is not a day key', async () => {
+    remote.set('users/uid-1/listVersions/bad', {
+      list: 'daily',
+      effectiveFrom: '',
+      scope: 'onward',
+      sections: [],
+      updatedAt: Timestamp.fromMillis(5000),
+    });
+
+    await syncAll('uid-1');
+
+    expect((await db().listVersions.get('bad'))?.deleted).toBe(true);
+    expect(await versionFor('daily', '2026-12-20')).toBeUndefined();
   });
 });

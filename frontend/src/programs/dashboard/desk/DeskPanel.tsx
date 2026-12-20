@@ -8,6 +8,7 @@ import { bumpGoalCount, deleteGoal, saveGoal } from '../../../data/goals';
 import { addDaysToKey, dayFromKey, jakartaClock, jakartaDayKey, jakartaOffsetMs, weekStartKey } from '../../habits/time';
 import { toggleHabit, todayKey } from '../../habits/store';
 import { toggleTodo } from '../../todo/store';
+import { DailyList, useJakartaToday } from '../../daily/DailyList';
 import { formatDuration, oneDecimal } from './model';
 import type { DeskGoal, DeskModel, DeskObjectId, DeskRow } from './types';
 import './panel.css';
@@ -499,6 +500,17 @@ function Review({ model, week }: { model: DeskModel; week: string }): JSX.Elemen
   );
 }
 
+function DailyPanel({ model, run }: { model: DeskModel; run: Run }): JSX.Element {
+  const today = useJakartaToday();
+  return (
+    <div className="desk-panel-stack">
+      {!model.daily && <p className="desk-panel-line">No daily list</p>}
+      <DailyList day={today} compact onChange={() => void run(async () => {})} />
+      <OpenLink slug="daily" label="Open Daily Checklists" />
+    </div>
+  );
+}
+
 interface PanelProps {
   id: DeskObjectId;
   model: DeskModel;
@@ -616,6 +628,8 @@ function PanelBody({ id, model, run, write, onOpenObject, onOpenCalendar }: Pane
       const week = weekStartKey(model.dayKey);
       return <Review key={week} model={model} week={week} />;
     }
+    case 'daily':
+      return <DailyPanel model={model} run={run} />;
     case 'qr':
       return (
         <div className="desk-panel-stack">

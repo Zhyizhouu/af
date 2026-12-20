@@ -11,6 +11,7 @@ import {
 } from 'firebase/firestore';
 import type { Table } from 'dexie';
 import { firestore } from './firebase';
+import { isDayKey, LIMITS } from './limits';
 import { readLedgerSettings } from './ledger';
 import { normalizeTime } from './todoTime';
 import { readDashboardLayout } from '../programs/dashboard/layout';
@@ -22,9 +23,14 @@ import {
   type CalendarEventRow,
   type CategoryRow,
   type ChecklistItemRow,
+  type DailyCheckRow,
+  type EvaluationRow,
   type GoalRow,
   type HabitDayRow,
   type HabitRow,
+  type ListItem,
+  type ListSection,
+  type ListVersionRow,
   type ProctorSessionRow,
   type SettingsRow,
   type TaskPageIcon,
@@ -366,6 +372,104 @@ const goalFromDocument = (id: string, data: DocumentData): GoalRow => ({
   deleted: Boolean(data.deleted),
 });
 
+const text = (value: unknown, max: number): string =>
+  (typeof value === 'string' ? value.trim() : '').slice(0, max);
+
+const textList = (value: unknown, max: number, count: number): string[] =>
+  (Array.isArray(value) ? value : [])
+    .filter((entry): entry is string => typeof entry === 'string')
+    .map((entry) => entry.trim().slice(0, max))
+    .slice(0, count);
+
+const sectionsFromDocument = (value: unknown): ListSection[] => {
+  const sections: ListSection[] = [];
+  for (const raw of Array.isArray(value) ? value : []) {
+    if (sections.length >= LIMITS.sections) break;
+    if (!raw || typeof raw !== 'object') continue;
+    const entry = raw as Record<string, unknown>;
+    const id = idOrNull(entry.id);
+    if (!id) continue;
+    const items: ListItem[] = [];
+    for (const rawItem of Array.isArray(entry.items) ? entry.items : []) {
+      if (items.length >= LIMITS.items) break;
+      if (!rawItem || typeof rawItem !== 'object') continue;
+      const item = rawItem as Record<string, unknown>;
+      const itemId = idOrNull(item.id);
+      if (!itemId) continue;
+      items.push({ id: itemId, label: text(item.label, LIMITS.label) });
+    }
+    sections.push({
+      id,
+      title: text(entry.title, LIMITS.title),
+      items,
+      notes: textList(entry.notes, LIMITS.note, LIMITS.notes),
+    });
+  }
+  return sections;
+};
+
+const listVersionToDocument = (row: ListVersionRow): DocumentData => ({
+  list: row.list,
+  effectiveFrom: row.effectiveFrom,
+  scope: row.scope,
+  sections: row.sections,
+  createdAt: stamp(row.createdAt),
+  updatedAt: stamp(row.updatedAt),
+  deleted: row.deleted,
+});
+
+// syncCollection cannot skip a pulled document, so one with a bad date is stored as a deleted row that no reader applies.
+const listVersionFromDocument = (id: string, data: DocumentData): ListVersionRow => ({
+  id,
+  list: text(data.list, 100),
+  effectiveFrom: isDayKey(data.effectiveFrom) ? data.effectiveFrom : '',
+  scope: data.scope === 'day' ? 'day' : 'onward',
+  sections: sectionsFromDocument(data.sections),
+  createdAt: millis(data.createdAt),
+  updatedAt: millis(data.updatedAt),
+  deleted: Boolean(data.deleted) || !isDayKey(data.effectiveFrom),
+});
+
+const dailyCheckToDocument = (row: DailyCheckRow): DocumentData => ({
+  day: row.day,
+  ticked: row.ticked,
+  note: row.note,
+  updatedAt: stamp(row.updatedAt),
+  deleted: row.deleted,
+});
+
+const dailyCheckFromDocument = (id: string, data: DocumentData): DailyCheckRow => ({
+  id,
+  day: isDayKey(data.day) ? data.day : id,
+  ticked: textList(data.ticked, LIMITS.label, LIMITS.ticks),
+  note: text(data.note, LIMITS.note),
+  updatedAt: millis(data.updatedAt),
+  deleted: Boolean(data.deleted) || !isDayKey(data.day),
+});
+
+const evaluationToDocument = (row: EvaluationRow): DocumentData => ({
+  kind: row.kind,
+  start: row.start,
+  end: row.end,
+  prompts: row.prompts,
+  answers: row.answers,
+  savedAt: stamp(row.savedAt),
+  updatedAt: stamp(row.updatedAt),
+  deleted: row.deleted,
+});
+
+const evaluationFromDocument = (id: string, data: DocumentData): EvaluationRow => ({
+  id,
+  kind: data.kind === 'month' || data.kind === 'year' ? data.kind : 'week',
+  start: isDayKey(data.start) ? data.start : '',
+  end: isDayKey(data.end) ? data.end : '',
+  prompts: textList(data.prompts, LIMITS.answer, LIMITS.prompts),
+  answers: textList(data.answers, LIMITS.answer, LIMITS.prompts),
+  savedAt: millis(data.savedAt),
+  updatedAt: millis(data.updatedAt),
+  deleted: Boolean(data.deleted) || !isDayKey(data.start) || !isDayKey(data.end),
+});
+
 const taskPropertyTypes: readonly TaskPropertyType[] =
   ['text', 'number', 'select', 'multiSelect', 'status', 'date', 'checkbox', 'url'];
 
@@ -550,6 +654,15 @@ export async function syncAll(uid: string): Promise<void> {
   await run('habitDays', () => syncHabitDays(database, uid));
   await run('goals', () =>
     syncCollection(database, uid, 'goals', database.goals, goalToDocument, goalFromDocument),
+  );
+  await run('listVersions', () =>
+    syncCollection(database, uid, 'listVersions', database.listVersions, listVersionToDocument, listVersionFromDocument),
+  );
+  await run('dailyChecks', () =>
+    syncCollection(database, uid, 'dailyChecks', database.dailyChecks, dailyCheckToDocument, dailyCheckFromDocument),
+  );
+  await run('evaluations', () =>
+    syncCollection(database, uid, 'evaluations', database.evaluations, evaluationToDocument, evaluationFromDocument),
   );
   await run('taskProperties', () =>
     syncCollection(database, uid, 'taskProperties', database.taskProperties, taskPropertyToDocument, taskPropertyFromDocument),

@@ -3,6 +3,7 @@ import {
   autoArrange,
   fromLegacy,
   hideWidget,
+  mergeCatalog,
   moveWidget,
   readDashboardLayout,
   resizeAt,
@@ -209,5 +210,12 @@ describe('readDashboardLayout', () => {
   it('answers with an empty layout for anything it cannot read', () => {
     expect(readDashboardLayout(undefined)).toEqual({ rows: [], hidden: [] });
     expect(readDashboardLayout('nonsense')).toEqual({ rows: [], hidden: [] });
+  });
+
+  it('shows new functional widgets but hides new app launchers', () => {
+    const stored = { ...seed(['a'], 1), hidden: ['old'] };
+    const merged = mergeCatalog(stored, [{ id: 'a' }, { id: 'old' }, { id: 'fresh' }, { id: 'app:daily', app: true }]);
+    expect(visibleIds(merged)).toEqual(['a', 'fresh']);
+    expect(merged.hidden).toEqual(['old', 'app:daily']);
   });
 });

@@ -5,8 +5,7 @@ import { entryEnd } from '../../../data/overlap';
 import { entryColour } from '../../calendar/categories';
 import { jakartaClock } from '../../habits/time';
 import { useAgenda } from '../AgendaContext';
-import { startOfJakartaDay } from './statMath';
-import { freeMinutesUntil } from './today';
+import { todaySheet } from './today';
 import { useCategories } from './useCategories';
 
 /** Named for what it holds, not for the day: "Up next" is also about today,
@@ -22,20 +21,7 @@ export function TodayWidget() {
     return () => window.clearInterval(id);
   }, []);
 
-  const startOfDay = startOfJakartaDay(now);
-  const todaysEntries = entries
-    .filter((entry) => entry.start.getTime() < startOfDay + 86_400_000 && entryEnd(entry) > startOfDay)
-    .sort((a, b) => a.start.getTime() - b.start.getTime());
-
-  const nextIndex = todaysEntries.findIndex((entry) => !entry.allDay && entry.start > now);
-  const untilMs = startOfDay + 21 * 3_600_000;
-  const free = freeMinutesUntil(
-    entries
-      .filter((entry) => entryEnd(entry) > now.getTime() && entry.start.getTime() < untilMs)
-      .map((entry) => ({ start: entry.start, end: new Date(entryEnd(entry)), allDay: entry.allDay })),
-    now,
-    new Date(untilMs),
-  );
+  const { start: startOfDay, until: untilMs, today: todaysEntries, nextIndex, free } = todaySheet(entries, now);
 
   return (
     <div className="flex h-full flex-col gap-3.5">

@@ -77,7 +77,7 @@ function stubMobile() {
 describe('Shell', () => {
   it('renders a link for every visible program', () => {
     renderAt('/calendar');
-    for (const program of programs.filter((p) => !p.archived)) {
+    for (const program of programs.filter((p) => !p.archived && !p.requiresAdmin)) {
       expect(screen.getByRole('link', { name: new RegExp(program.name) })).toBeInTheDocument();
     }
   });

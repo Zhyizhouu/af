@@ -1,3 +1,7 @@
+import { entryEnd } from '../../../data/overlap';
+import type { AgendaEntry } from '../../../data/agenda';
+import { startOfJakartaDay } from './statMath';
+
 interface Span {
   start: Date;
   end: Date;
@@ -23,4 +27,21 @@ export function freeMinutesUntil(entries: Span[], now: Date, until: Date): numbe
     }
   }
   return Math.max(0, Math.floor((to - from - busy) / 60_000));
+}
+
+export function todaySheet(entries: readonly AgendaEntry[], now: Date) {
+  const start = startOfJakartaDay(now);
+  const until = start + 21 * 3_600_000;
+  const today = entries
+    .filter((entry) => entry.start.getTime() < start + 86_400_000 && entryEnd(entry) > start)
+    .sort((a, b) => a.start.getTime() - b.start.getTime());
+  const nextIndex = today.findIndex((entry) => !entry.allDay && entry.start > now);
+  const free = freeMinutesUntil(
+    entries
+      .filter((entry) => entryEnd(entry) > now.getTime() && entry.start.getTime() < until)
+      .map((entry) => ({ start: entry.start, end: new Date(entryEnd(entry)), allDay: entry.allDay })),
+    now,
+    new Date(until),
+  );
+  return { start, until, today, nextIndex, free };
 }

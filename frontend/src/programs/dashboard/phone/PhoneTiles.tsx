@@ -14,16 +14,18 @@ import { visiblePrograms } from '../../../app/programs';
 import { clock, dayStamp, formatDuration } from '../../../data/format';
 import { entryEnd } from '../../../data/overlap';
 import { jakartaClock, jakartaDayKey, recentDayKeys } from '../../habits/time';
-import { listHabits, readDays } from '../../habits/store';
-import { listItems, listSessions } from '../../checklists/store';
+import { dayScore } from '../../../data/dailyChecks';
+import { habitsDoneOn, listHabits, readDays } from '../../habits/store';
+import { nearestSession } from '../../checklists/store';
 import { listPages, listProperties } from '../../tasks/store';
 import { statusPropertyOf, statusRole } from '../../tasks/roles';
 import { listTodosInRange, orderForDisplay } from '../../todo/store';
 import { useAgenda } from '../AgendaContext';
 import { NextSlip } from '../upnext/NextSlip';
 import { noteLine } from '../upnext/nextUp';
-import { countByStatus, eventsToday, nextEvent, startOfJakartaDay } from '../widgets/statMath';
-import { freeMinutesUntil } from '../widgets/today';
+import { countByStatus, eventsToday, nextEvent } from '../widgets/statMath';
+import { todaySheet } from '../widgets/today';
+import { useNow } from '../upnext/useNow';
 import './phoneTiles.css';
 
 interface TileData {
@@ -66,6 +68,7 @@ function Tile({ slug, label, Icon, data }: { slug: string; label: string; Icon: 
 
 function useLoaded<T>(read: () => Promise<T>): T | null {
   const { revision } = useSession();
+  const dayKey = jakartaDayKey(useNow());
   const [value, setValue] = useState<T | null>(null);
   const reader = useRef(read);
   reader.current = read;
@@ -73,11 +76,11 @@ function useLoaded<T>(read: () => Promise<T>): T | null {
     let current = true;
     void reader.current()
       .then((next) => current && setValue(next))
-      .catch(() => undefined);
+      .catch((error: unknown) => console.error('Phone tile failed to load', error));
     return () => {
       current = false;
     };
-  }, [revision]);
+  }, [revision, dayKey]);
   return value;
 }
 
@@ -88,7 +91,7 @@ function HabitsTile() {
     const days = await readDays(keys);
     const live = new Set(habits.map((habit) => habit.id));
     const marks = keys.map((key) => (days.get(key)?.completed ?? []).filter((id) => live.has(id)).length);
-    const done = marks[6] ?? 0;
+    const done = habitsDoneOn(habits, days.get(keys[6] ?? ''));
     const left = habits.length - done;
     return {
       value: String(done),
@@ -102,7 +105,7 @@ function HabitsTile() {
 
 function CalendarTile() {
   const entries = useAgenda();
-  const now = new Date();
+  const now = useNow();
   const next = nextEvent(entries, now);
   return (
     <Tile
@@ -151,38 +154,27 @@ function TasksTile() {
 
 function ChecklistsTile() {
   const data = useLoaded(async (): Promise<TileData> => {
-    const now = Date.now();
-    const sessions = await listSessions('active');
-    const today = jakartaDayKey();
-    const nearest = sessions
-      .filter((session) => jakartaDayKey(new Date(session.dateTime)) === today)
-      .sort((a, b) => Math.abs(a.dateTime - now) - Math.abs(b.dateTime - now))[0];
+    const nearest = await nearestSession(new Date(), { todayOnly: true });
     if (!nearest) return { value: '-', caption: 'No session today' };
-    const items = await listItems(nearest.id);
-    const done = items.filter((item) => item.isChecked).length;
-    return { value: String(done), unit: `/ ${items.length}`, caption: 'Checklist items done' };
+    return { value: String(nearest.done), unit: `/ ${nearest.total}`, caption: 'Checklist items done' };
   });
   return <Tile slug="checklists" label="Checklists" Icon={ListChecks} data={data ?? blank} />;
+}
+
+function DailyTile() {
+  const data = useLoaded(async (): Promise<TileData> => {
+    const score = await dayScore(jakartaDayKey());
+    return { value: `${score.ticked}/${score.total}`, caption: 'today' };
+  });
+  return <Tile slug="daily" label="Daily" Icon={ListChecks} data={data ?? blank} />;
 }
 
 const qr: TileData = { value: 'Make a code', caption: 'Link, text or Wi-Fi', text: true };
 
 function TodayTile() {
   const entries = useAgenda();
-  const now = new Date();
-  const start = startOfJakartaDay(now);
-  const until = start + 21 * 3_600_000;
-  const today = entries
-    .filter((entry) => entry.start.getTime() < start + 86_400_000 && entryEnd(entry) > start)
-    .sort((a, b) => a.start.getTime() - b.start.getTime());
-  const nextIndex = today.findIndex((entry) => !entry.allDay && entry.start > now);
-  const free = freeMinutesUntil(
-    entries
-      .filter((entry) => entryEnd(entry) > now.getTime() && entry.start.getTime() < until)
-      .map((entry) => ({ start: entry.start, end: new Date(entryEnd(entry)), allDay: entry.allDay })),
-    now,
-    new Date(until),
-  );
+  const now = useNow();
+  const { start, until, today, nextIndex, free } = todaySheet(entries, now);
   const rows = today
     .map((entry, index) => ({ entry, index }))
     .filter(({ entry }) => entryEnd(entry) >= now.getTime())
@@ -235,6 +227,7 @@ export function PhoneTiles(): ReactNode {
         {shown.has('todo') && <TodoTile />}
         {shown.has('tasks') && <TasksTile />}
         {shown.has('checklists') && <ChecklistsTile />}
+        {shown.has('daily') && <DailyTile />}
         {shown.has('qr') && <Tile slug="qr" label="QR" Icon={QrCode} data={qr} />}
         <TodayTile />
       </div>

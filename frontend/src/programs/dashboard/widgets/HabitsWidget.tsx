@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Checkbox } from '../../../components/ui/checkbox';
 import { useSession } from '../../../app/session';
-import { listHabits, readDays, toggleHabit, todayKey } from '../../habits/store';
+import { habitsDoneOn, listHabits, readDays, toggleHabit, todayKey } from '../../habits/store';
 import { dayFromKey, dayKeysFrom, dayLabel, jakartaDayKey } from '../../habits/time';
 import { toneColor } from '../../../data/tones';
 import type { HabitDayRow, HabitRow } from '../../../data/db';
@@ -23,7 +23,7 @@ export function HabitsWidget() {
     void reload();
   }, [reload, revision]);
 
-  const doneToday = habits.filter((habit) => byDay.get(today)?.completed.includes(habit.id)).length;
+  const doneToday = habitsDoneOn(habits, byDay.get(today));
 
   return (
     <div className="flex h-full flex-col gap-3.5">

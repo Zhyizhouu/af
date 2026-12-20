@@ -8,6 +8,8 @@ const h = vi.hoisted(() => ({
   syncAll: vi.fn(),
   getSettings: vi.fn(async (): Promise<unknown> => undefined),
   loadFont: vi.fn(),
+  isAdmin: vi.fn(async () => false),
+  ensureSeeds: vi.fn(async () => undefined),
 }));
 
 vi.mock('./fonts', () => ({ loadFont: h.loadFont }));
@@ -17,7 +19,8 @@ vi.mock('../data/firebase', () => ({
     h.authCb = cb;
     return () => {};
   },
-  isAdmin: async () => false,
+  isAdmin: () => h.isAdmin(),
+  cachedAdmin: (uid: string) => localStorage.getItem(`af.admin:${uid}`) === '1',
   signOutNow: async () => {},
 }));
 
@@ -32,16 +35,19 @@ vi.mock('../data/db', async () => {
   };
 });
 
+vi.mock('../data/lists', () => ({ ensureSeeds: h.ensureSeeds }));
+
 vi.mock('../data/sync', () => ({ syncAll: h.syncAll }));
 
 const MESSAGE =
   'reAFresh could not open its data on this device. Another reAFresh tab or the Home Screen app may be holding it open. Close them, then reload.';
 
 function Probe() {
-  const { ready, startupError } = useSession();
+  const { ready, startupError, admin } = useSession();
   return (
     <div>
       <span data-testid="ready">{String(ready)}</span>
+      <span data-testid="admin">{String(admin)}</span>
       <span data-testid="error">{startupError ?? ''}</span>
     </div>
   );
@@ -68,6 +74,9 @@ describe('SessionProvider startup', () => {
     h.syncAll.mockReset().mockResolvedValue(undefined);
     h.getSettings.mockReset().mockResolvedValue(undefined);
     h.loadFont.mockReset();
+    h.isAdmin.mockReset().mockResolvedValue(false);
+    h.ensureSeeds.mockReset().mockResolvedValue(undefined);
+    localStorage.clear();
     vi.spyOn(console, 'error').mockImplementation(() => {});
   });
 
@@ -117,6 +126,19 @@ describe('SessionProvider startup', () => {
     expect(text('ready')).toBe('true');
     expect(text('error')).toBe('');
     expect(h.syncAll).toHaveBeenCalledTimes(1);
+  });
+
+  it('is admin from the cached flag before the Firestore read settles', async () => {
+    localStorage.setItem('af.admin:u1', '1');
+    h.openScope.mockResolvedValue(undefined);
+    h.isAdmin.mockReturnValue(new Promise(() => {}));
+    await signIn();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(text('ready')).toBe('true');
+    expect(text('admin')).toBe('true');
+    expect(h.ensureSeeds).toHaveBeenCalledWith(true);
   });
 
   it('clears the error on a later successful open', async () => {

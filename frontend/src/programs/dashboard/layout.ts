@@ -118,6 +118,25 @@ export function hideWidget(layout: DashboardLayout, id: string): DashboardLayout
   return normalize({ rows: lifted.rows, hidden: [...lifted.hidden, id] });
 }
 
+/**
+ * Folds catalog widgets a stored layout has never seen into it: functional
+ * widgets are shown in a row of their own, app launchers go to the hidden
+ * shelf so they only appear once the owner adds them.
+ */
+export function mergeCatalog(
+  stored: DashboardLayout,
+  catalog: readonly { id: string; app?: boolean }[],
+): DashboardLayout {
+  const known = new Set([...visibleIds(stored), ...stored.hidden]);
+  return catalog
+    .filter((widget) => !known.has(widget.id))
+    .reduce(
+      (current, widget) =>
+        widget.app ? { ...current, hidden: [...current.hidden, widget.id] } : showWidget(current, widget.id),
+      stored,
+    );
+}
+
 /** Puts a hidden widget back, in a row of its own at the bottom. */
 export function showWidget(layout: DashboardLayout, id: string): DashboardLayout {
   return normalize({

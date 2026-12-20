@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from '../../../app/session';
+import { dayScore } from '../../../data/dailyChecks';
+import { versionFor } from '../../../data/lists';
 import { entryFromEvent, entryFromSession, type AgendaEntry } from '../../../data/agenda';
 import { db } from '../../../data/db';
-import { listSessions, listItems, sessionLabel } from '../../checklists/store';
+import { nearestSession, sessionLabel } from '../../checklists/store';
 import { listHabits, readDays } from '../../habits/store';
 import { goalProgress, goalStatus, listGoals, type GoalContext } from '../../../data/goals';
 import { addDaysToKey, jakartaDayKey, weekStartKey } from '../../habits/time';
@@ -10,7 +12,7 @@ import { statusPropertyOf } from '../../tasks/roles';
 import { liveTodosOf } from '../../tasks/store';
 import { listTodosForDay, listTodosInRange } from '../../todo/store';
 import { buildDeskModel, countMissed, monthWindow } from './model';
-import type { DeskChecklist, DeskGoal, DeskModel, DeskTask } from './types';
+import type { DeskChecklist, DeskDaily, DeskGoal, DeskModel, DeskTask } from './types';
 import type { GoalRow, HabitDayRow, HabitRow, TodoItemRow } from '../../../data/db';
 
 async function readWindow(now: Date): Promise<AgendaEntry[]> {
@@ -50,14 +52,19 @@ async function readTasks(): Promise<DeskTask[]> {
   });
 }
 
+async function readDaily(day: string): Promise<DeskDaily | null> {
+  if (!(await versionFor('daily', day))) return null;
+  const score = await dayScore(day);
+  return {
+    ticked: score.ticked,
+    total: score.total,
+    sections: score.sections.map(({ title, ticked, total }) => ({ title, ticked, total })),
+  };
+}
+
 async function readChecklist(now: Date): Promise<DeskChecklist | null> {
-  const sessions = await listSessions('active');
-  const nearest = sessions.sort(
-    (a, b) => Math.abs(a.dateTime - now.getTime()) - Math.abs(b.dateTime - now.getTime()),
-  )[0];
-  if (!nearest) return null;
-  const items = await listItems(nearest.id);
-  return { title: sessionLabel(nearest), done: items.filter((item) => item.isChecked).length, total: items.length };
+  const nearest = await nearestSession(now, { todayOnly: false });
+  return nearest && { title: sessionLabel(nearest.session), done: nearest.done, total: nearest.total };
 }
 
 interface Loaded {
@@ -69,6 +76,7 @@ interface Loaded {
   tasks: DeskTask[];
   checklist: DeskChecklist | null;
   goals: GoalRow[];
+  daily: DeskDaily | null;
 }
 
 const GOAL_UNITS: Record<GoalRow['kind'], string> = { habit: 'days', task: 'steps', count: 'times' };
@@ -90,7 +98,7 @@ function deskGoals(rows: readonly GoalRow[], ctx: GoalContext): DeskGoal[] {
 }
 
 export function useDeskModel(now: Date): { model: DeskModel | null; error: string | null; reload: () => Promise<void> } {
-  const { revision, settings } = useSession();
+  const { revision, settings, admin } = useSession();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const minute = Math.floor(now.getTime() / 60000);
@@ -112,7 +120,7 @@ export function useDeskModel(now: Date): { model: DeskModel | null; error: strin
     const load = new Date(Date.now());
     const weekKeys = Array.from({ length: 7 }, (_, i) => addDaysToKey(dayKey, i - 6));
     try {
-      const [agenda, todosToday, recent, habits, habitDays, tasks, checklist, goals] = await Promise.all([
+      const [agenda, todosToday, recent, habits, habitDays, tasks, checklist, goals, daily] = await Promise.all([
         readWindow(load),
         listTodosForDay(dayKey),
         listTodosInRange(weekStartKey(dayKey), dayKey),
@@ -121,15 +129,16 @@ export function useDeskModel(now: Date): { model: DeskModel | null; error: strin
         readTasks(),
         readChecklist(load),
         listGoals(),
+        admin ? readDaily(dayKey) : Promise.resolve(null),
       ]);
       if (!alive.current || ticket !== latest.current) return;
-      setLoaded({ agenda, todosToday, recent, habits, habitDays, tasks, checklist, goals });
+      setLoaded({ agenda, todosToday, recent, habits, habitDays, tasks, checklist, goals, daily });
       setError(null);
     } catch (cause) {
       console.error('Desk model load failed', cause);
       if (alive.current && ticket === latest.current) setError('Could not read your data on this device.');
     }
-  }, [dayKey]);
+  }, [dayKey, admin]);
 
   useEffect(() => {
     void reload();

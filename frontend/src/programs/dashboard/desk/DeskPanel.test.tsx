@@ -15,6 +15,14 @@ import type { DeskGoal, DeskModel, DeskObjectId } from './types';
 
 vi.mock('../../todo/store', () => ({ toggleTodo: vi.fn(async () => {}) }));
 vi.mock('../../habits/store', () => ({ toggleHabit: vi.fn(async () => {}), todayKey: vi.fn(() => '2026-11-30') }));
+vi.mock('../../daily/DailyList', () => ({
+  useJakartaToday: () => '2026-11-30',
+  DailyList: ({ day, onChange }: { day: string; onChange?: () => void }) => (
+    <button type="button" onClick={onChange}>
+      {`daily list ${day}`}
+    </button>
+  ),
+}));
 vi.mock('../../../data/goals', () => ({
   saveGoal: vi.fn(async () => ({})),
   deleteGoal: vi.fn(async () => {}),
@@ -391,6 +399,18 @@ describe('other panels', () => {
     view('timesheet');
     expect(screen.getByText(/Planned today/)).toBeTruthy();
     expect(screen.getByText(/Signed:/)).toBeTruthy();
+  });
+
+  it('daily shows the list and the open link', () => {
+    const onWrite = vi.fn(async (action: () => Promise<unknown>) => {
+      await action();
+    });
+    view('daily', model({ daily: { ticked: 2, total: 5, sections: [] } }), { write: onWrite });
+    expect(screen.queryByText('No daily list')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'daily list 2026-11-30' }));
+    expect(onWrite).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Open Daily Checklists' }));
+    expect(screen.getByTestId('where').textContent).toBe('/daily');
   });
 
   it('shows the stamp copy and opens the calendar object', () => {

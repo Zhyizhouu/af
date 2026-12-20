@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react';
 import { programs, type Program } from '../../../app/programs';
 import { AppWidget } from './AppWidget';
+import { DailyWidget } from './DailyWidget';
 import { CompletionWidget } from './CompletionWidget';
 import { HabitsWidget } from './HabitsWidget';
 import { TasksWidget } from './TasksWidget';
@@ -24,6 +25,7 @@ export interface DashboardWidget {
   /** Running order for the seed and for "Auto-adjust". Lower comes first. */
   rank: number;
   kind?: 'app' | 'stat' | 'panel';
+  requiresAdmin?: boolean;
 }
 
 const functionalWidgets: readonly DashboardWidget[] = [
@@ -34,6 +36,7 @@ const functionalWidgets: readonly DashboardWidget[] = [
   { id: 'completion', label: 'Habit completion', Component: CompletionWidget, app: false, rank: 10 },
   { id: 'taskStatus', label: 'Task status', Component: TaskStatusWidget, app: false, rank: 11 },
   { id: 'today', label: 'Today', Component: TodayWidget, app: false, rank: 12 },
+  { id: 'daily', label: 'Daily Checklists', Component: DailyWidget, app: false, rank: 12.5, requiresAdmin: true },
   { id: 'upNext', label: 'Up next', Component: UpNextWidget, app: false, rank: 13 },
   { id: 'tasks', label: 'Tasks', Component: TasksWidget, app: false, rank: 14 },
   { id: 'todo', label: 'To-Do', Component: TodoWidget, app: false, rank: 15 },
@@ -65,5 +68,5 @@ export function widgetCatalogFor(admin: boolean): readonly DashboardWidget[] {
       // nav never disagree about where a program sits.
       rank: index,
     }));
-  return [...appWidgets, ...functionalWidgets];
+  return [...appWidgets, ...functionalWidgets.filter((widget) => !widget.requiresAdmin || admin)];
 }

@@ -14,6 +14,7 @@ import { NOMINAL_MS, todoInstant, todoInstantOrNull } from '../../../data/overla
 import { addDaysToKey, dayFromKey, jakartaClock, jakartaDayKey, jakartaOffsetMs, weekdayShort, weekStartKey } from '../../habits/time';
 import type {
   DeskChecklist,
+  DeskDaily,
   DeskGoal,
   DeskHabit,
   DeskLabel,
@@ -40,6 +41,7 @@ export interface DeskInputs {
   checklist: DeskChecklist | null;
   ledger: LedgerSettings;
   goals: readonly DeskGoal[];
+  daily?: DeskDaily | null;
 }
 
 const weekdayLong = new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: 'UTC' });
@@ -222,6 +224,7 @@ export function buildDeskModel(inputs: DeskInputs): DeskModel {
   const habitsLeft = habits.filter((habit) => habit.week[6] === null).length;
   const activeTasks = inputs.tasks.filter((task) => !(task.total > 0 && task.done === task.total)).length;
   const onTrack = goals.filter((goal) => goal.status !== 'behind').length;
+  const daily = inputs.daily ?? null;
   const label = (title: string, line: string): DeskLabel => ({ title, line });
   const labels: Record<DeskObjectId, DeskLabel> = {
     calendar: label('Calendar', nextRow ? `Next: ${nextRow.title} at ${jakartaClock(nextRow.start.getTime())}` : 'Nothing else today'),
@@ -241,6 +244,7 @@ export function buildDeskModel(inputs: DeskInputs): DeskModel {
     review: label('Weekly review', todos.missed === 0 ? 'Nothing missed' : `${todos.missed} missed this week`),
     stamp: label('Stamp', 'Open the calendar, then click a to-do to stamp it'),
     qr: label('QR Generator', 'Make a QR code'),
+    daily: label('Daily Checklists', daily ? `${daily.ticked} of ${daily.total} ticked today` : 'No daily list'),
   };
 
   return {
@@ -257,6 +261,7 @@ export function buildDeskModel(inputs: DeskInputs): DeskModel {
     ledger,
     plan,
     goals: [...goals],
+    daily,
     labels,
   };
 }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { clock } from '../../../data/format';
 import { PhoneTiles } from './PhoneTiles';
@@ -17,8 +17,14 @@ vi.mock('../../../app/session', () => ({
 }));
 vi.mock('../AgendaContext', () => ({ useAgenda: () => agenda }));
 vi.mock('../upnext/NextSlip', () => ({ NextSlip: () => <div>next slip</div> }));
+vi.mock('../../../data/dailyChecks', () => ({ dayScore: async () => {
+    if (failDaily) throw new Error('boom');
+    return { ticked: 3, total: 9 };
+  } }));
 vi.mock('../../habits/store', () => ({
   listHabits: async () => [{ id: 'h1' }, { id: 'h2' }, { id: 'h3' }],
+  habitsDoneOn: (habits: { id: string }[], day?: { completed: string[] }) =>
+    habits.filter((habit) => day?.completed.includes(habit.id)).length,
   readDays: async () =>
     new Map([
       ['2026-12-10', { day: '2026-12-10', completed: ['h1'] }],
@@ -56,13 +62,14 @@ vi.mock('../../tasks/store', () => ({
     { id: 'p5', values: { st: 'o4' } },
   ],
 }));
+let failDaily = false;
 vi.mock('../../checklists/store', () => ({
-  listSessions: async () => [],
-  listItems: async () => [],
+  nearestSession: async () => null,
 }));
 
 beforeEach(() => {
   hidden = [];
+  failDaily = false;
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(jak('2026-12-10T11:00:00'));
   agenda = [
@@ -91,6 +98,11 @@ describe('PhoneTiles', () => {
     expect(screen.getByRole('link', { name: 'QR: Make a code, Link, text or Wi-Fi' })).toHaveAttribute('href', '/qr');
   });
 
+  it('shows the daily tile', async () => {
+    mount();
+    expect(await screen.findByRole('link', { name: 'Daily: 3/9, today' })).toHaveAttribute('href', '/daily');
+  });
+
   it('leaves out a hidden program', async () => {
     hidden = ['qr', 'habits'];
     mount();
@@ -109,5 +121,14 @@ describe('PhoneTiles', () => {
     expect(within(today).getByText('Next')).toBeInTheDocument();
     expect(within(today).getByText('Material prep')).toBeInTheDocument();
     await screen.findByRole('link', { name: /^Habits: 1/ });
+  });
+
+  it('logs a load error and leaves the tile blank', async () => {
+    failDaily = true;
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    mount();
+    await waitFor(() => expect(spy).toHaveBeenCalled());
+    expect(screen.getByRole('link', { name: 'Daily: -' })).toBeInTheDocument();
+    spy.mockRestore();
   });
 });

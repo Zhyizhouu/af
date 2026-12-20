@@ -120,6 +120,57 @@ export interface GoalRow {
   deleted: boolean;
 }
 
+export interface ListItem {
+  id: string;
+  label: string;
+}
+
+export interface ListSection {
+  id: string;
+  title: string;
+  items: ListItem[];
+  notes: string[];
+}
+
+/**
+ * One dated edit of a checklist template. `list` is 'daily', 'prompts' or
+ * 'proctor:<TYPE>'. A day resolves to the newest 'onward' version at or before
+ * it, unless a 'day' version exists for exactly that day.
+ */
+export interface ListVersionRow {
+  id: string;
+  list: string;
+  effectiveFrom: string;
+  scope: 'onward' | 'day';
+  sections: ListSection[];
+  createdAt: number;
+  updatedAt: number;
+  deleted: boolean;
+}
+
+/** Ticks for one Jakarta day; the id is the day itself. */
+export interface DailyCheckRow {
+  id: string;
+  day: string;
+  ticked: string[];
+  note: string;
+  updatedAt: number;
+  deleted: boolean;
+}
+
+/** A saved (and then locked) weekly, monthly or yearly evaluation. */
+export interface EvaluationRow {
+  id: string;
+  kind: 'week' | 'month' | 'year';
+  start: string;
+  end: string;
+  prompts: string[];
+  answers: string[];
+  savedAt: number;
+  updatedAt: number;
+  deleted: boolean;
+}
+
 export interface AiConversationRow {
   id: string;
   title: string;
@@ -271,6 +322,9 @@ export class AfDatabase extends Dexie {
   habits!: EntityTable<HabitRow, 'id'>;
   habitDays!: EntityTable<HabitDayRow, 'day'>;
   goals!: EntityTable<GoalRow, 'id'>;
+  listVersions!: EntityTable<ListVersionRow, 'id'>;
+  dailyChecks!: EntityTable<DailyCheckRow, 'id'>;
+  evaluations!: EntityTable<EvaluationRow, 'id'>;
   aiConversations!: EntityTable<AiConversationRow, 'id'>;
   taskProperties!: EntityTable<TaskPropertyRow, 'id'>;
   taskPages!: EntityTable<TaskPageRow, 'id'>;
@@ -317,6 +371,11 @@ export class AfDatabase extends Dexie {
     this.version(6).stores({ syncMarks: 'name' });
     this.version(7).stores({ todoItems: 'id, day, sortOrder, updatedAt, deleted, taskId' });
     this.version(8).stores({ goals: 'id, sortOrder, updatedAt, deleted' });
+    this.version(9).stores({
+      listVersions: 'id, list, effectiveFrom, updatedAt, deleted',
+      dailyChecks: 'id, day, updatedAt, deleted',
+      evaluations: 'id, kind, end, updatedAt, deleted',
+    });
   }
 }
 

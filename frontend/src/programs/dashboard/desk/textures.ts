@@ -600,6 +600,31 @@ export const drawTimesheet: Painter = (c, w, h, m, P) => {
   txt(c, 'Outline: planned. Filled: signed.', 26, h - 34, font(500, 16, P.mono), P.ink3);
 };
 
+const DAILY_ROWS = 4;
+
+export const drawDaily: Painter = (c, w, h, m, P) => {
+  const d = m.daily;
+  c.fillStyle = P.paper;
+  c.fillRect(0, 0, w, h);
+  c.strokeStyle = 'rgba(0,0,0,0.16)';
+  c.lineWidth = 2;
+  c.strokeRect(5, 5, w - 10, h - 10);
+  txt(c, 'Daily Checklists', 22, 46, font(700, 26, P.sans), P.ink);
+  if (!d) return;
+  txt(c, d.ticked + ' / ' + d.total, 22, 112, font(700, 52, P.mono), P.ink);
+  if (d.total > 0 && d.ticked === d.total) afMark(c, w - 84, 94, 24, 0.93, P.sage, P.sans);
+  d.sections.slice(0, DAILY_ROWS).forEach((s, i) => {
+    const y = 150 + i * 40;
+    fitTxt(c, s.title, 22, y, w - 110, 500, 19, P.sans, P.ink2);
+    txt(c, s.ticked + '/' + s.total, w - 22, y, font(600, 18, P.mono), P.ink3, 'right');
+    c.fillStyle = P.rule;
+    c.fillRect(22, y + 9, w - 44, 6);
+    c.fillStyle = P.sage;
+    c.fillRect(22, y + 9, (w - 44) * ratio(s.ticked, s.total), 6);
+  });
+  moreLine(c, d.sections.length - DAILY_ROWS, w - 22, h - 14, 15, P.mono, P.ink3, 'right');
+};
+
 export const drawEnvelope: Painter = (c, w, h, _m, P) => {
   c.fillStyle = P.card;
   c.fillRect(0, 0, w, h);
@@ -648,5 +673,6 @@ export const sigs = {
   ledgerR: (m: DeskModel): string => [m.ledger.loggedHours.proctor, m.ledger.loggedHours.ta, m.ledger.payLine].join('#'),
   planner: (m: DeskModel): string => [m.weekLabel, jakartaNow(m.now).getUTCDay(), m.goals.map((g) => [g.title, g.unit, g.done, g.target, g.status, g.due ? g.due.getTime() : 0].join('~')).join('|')].join('#'),
   timesheet: (m: DeskModel): string => [m.dateLabel, m.plan.plannedMinutes, m.plan.signedMinutes].join('#'),
+  daily: (m: DeskModel): string => (m.daily ? [m.daily.ticked, m.daily.total, m.daily.sections.map((s) => [s.title, s.ticked, s.total].join('~')).join('|')].join('#') : '-'),
   none: (): string => '',
 };

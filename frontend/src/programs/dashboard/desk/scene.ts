@@ -42,15 +42,15 @@ import { attachInput } from './input';
 type Id = DeskObjectId;
 type Vec3 = [number, number, number];
 
-const INLINE: Partial<Record<Id, true>> = { ledger: true, planner: true, timesheet: true, review: true };
+const INLINE: Partial<Record<Id, true>> = { ledger: true, planner: true, timesheet: true, review: true, daily: true };
 const SCALE: Partial<Record<Id, number>> = { qr: 0.8 };
 const LAND: Record<Id, Vec3> = {
   calendar: [0.4, 0.4, 0], checklist: [-4.9, -2.3, 2], todo: [-3.9, 1.2, -3], ledger: [-4.9, 4.4, 0], planner: [0.4, -4.4, 0], review: [3.5, -3.9, -8],
-  habits: [5.9, -2.4, -2], tasks: [5.9, 0.2, 1.5], timesheet: [5.7, 3.2, -4], stamp: [3.0, 5.0, 0], qr: [0.9, 5.0, -4],
+  habits: [5.9, -2.4, -2], tasks: [5.9, 0.2, 1.5], timesheet: [5.7, 3.2, -4], stamp: [3.0, 5.0, 0], qr: [0.9, 5.0, -4], daily: [3.85, 3.0, 0],
 };
 const PORT: Record<Id, Vec3> = {
   planner: [-0.6, -8.6, 0], review: [2.9, -8.2, -8], habits: [-1.75, -6.4, 0], tasks: [1.85, -6.4, 0], calendar: [0, -1.6, 0], checklist: [-2.0, 4.3, 2],
-  todo: [1.5, 3.2, -3], timesheet: [1.6, 5.6, -3], ledger: [0, 9.4, 0], stamp: [-2.9, 12.8, 0], qr: [-1.2, 12.8, -4],
+  todo: [1.5, 3.2, -3], timesheet: [1.6, 5.6, -3], ledger: [0, 9.4, 0], stamp: [-2.9, 12.8, 0], qr: [-1.2, 12.8, -4], daily: [-2.0, 7.0, 0],
 };
 const BLT_TOP = 0.094;
 const GRAIN = 512;
@@ -277,7 +277,7 @@ function buildDesk(host: HTMLElement, options: DeskSceneOptions, res: Res): Desk
         sg.updateMatrixWorld(true);
         o.box.union(tmpBox.setFromObject(sg));
       }
-      all.union(o.box);
+      if (o.group.visible) all.union(o.box);
     }
     ovPts = boxCorners(all);
     all.getCenter(ovCenter);
@@ -577,9 +577,12 @@ function buildDesk(host: HTMLElement, options: DeskSceneOptions, res: Res): Desk
       const first = model === null;
       model = m;
       paintAll(false);
+      const shown = m.daily !== null;
+      const flipped = objs.OBJ.daily.group.visible !== shown;
+      objs.OBJ.daily.group.visible = shown;
       const a = objs.syncTodo(m);
       const b = objs.syncClip(m);
-      if ((a || b) && laidOut) {
+      if ((a || b || flipped) && laidOut) {
         computeBoxes();
         if (first) Object.assign(cs, camFor(focusKey));
         else void goCam(focusKey);

@@ -3,13 +3,16 @@ import { NavLink, useLocation, useSearchParams } from 'react-router-dom';
 import {
   Activity,
   CalendarDays,
+  ChartColumn,
   ClipboardCheck,
   Ellipsis,
   House,
+  ListChecks,
   ListTodo,
   Music,
   QrCode,
   Settings,
+  SlidersHorizontal,
   Table2,
 } from 'lucide-react';
 import { cn } from 'cn';
@@ -28,6 +31,9 @@ export const programIcons: Record<string, typeof House> = {
   audio: Music,
   qr: QrCode,
   todo: ListTodo,
+  setup: SlidersHorizontal,
+  daily: ListChecks,
+  evaluations: ChartColumn,
 };
 
 export function ProgramIcon({ slug, size = 18 }: { slug: string; size?: number }) {

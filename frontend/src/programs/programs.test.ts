@@ -45,6 +45,20 @@ describe('checklists', () => {
     expect(items.map((item) => item.label)).toEqual(uasTemplate.map((item) => item.label));
   });
 
+  it('creates a session with no items when given an empty items list', async () => {
+    const session = await createSession({
+      type: 'UAS',
+      dateTime: new Date(),
+      room: '401',
+      courseCode: 'COMP6047',
+      courseName: 'Algorithm',
+      courseClass: 'BAA1',
+      items: [],
+    });
+
+    expect(await listItems(session.id)).toHaveLength(0);
+  });
+
   it('uses the right template per type', () => {
     expect(templateFor('UAP')).toBe(uapTemplate);
     expect(templateFor('uas')).toBe(uasTemplate);

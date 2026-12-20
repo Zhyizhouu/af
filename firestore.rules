@@ -24,6 +24,13 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Admin is a document added by hand in the Firebase console. A signed-in
+    // account may read only its own; no client may ever write one.
+    match /admins/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+
     // ---- read-only policy documents ----
 
     match /config/{document} {

@@ -13,6 +13,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../../components/ui/select';
+import { Link } from 'react-router-dom';
+import { proctorItemsFor } from '../../data/lists';
+import { jakartaDayKey } from '../habits/time';
 import { useSession } from '../../app/session';
 import type { ChecklistItemRow, ProctorSessionRow } from '../../data/db';
 import { requestNotificationPermission } from '../../data/notifications';
@@ -166,7 +169,7 @@ export function ChecklistsScreen() {
         onOpenChange={setAdding}
         onCreate={(input) =>
           void after(async () => {
-            await createSession(input);
+            await createSession({ ...input, items: await proctorItemsFor(input.type, jakartaDayKey()) });
             setAdding(false);
           })
         }
@@ -245,6 +248,12 @@ function SessionDetail({
           style={{ width: `${items.length ? (done / items.length) * 100 : 0}%` }}
         />
       </div>
+
+      {items.length === 0 && (
+        <p className="text-sm text-muted-foreground">
+          No checklist items yet. Build this list in <Link to="/setup" className="underline">Checklist Setup</Link>.
+        </p>
+      )}
 
       {bySection(items).map(([section, group]) => (
         <div key={section} className="surface-3d rounded-2xl p-5">

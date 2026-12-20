@@ -61,6 +61,17 @@ const rates: LedgerSettings = {
   rates: { proctor: { amount: 100000, per: 'session' }, ta: { amount: 50000, per: 'hour' } },
 };
 
+describe('daily', () => {
+  it('labels the card with and without a list', () => {
+    const daily = { ticked: 3, total: 8, sections: [{ title: 'Morning', ticked: 3, total: 4 }] };
+    expect(buildDeskModel(inputs({ daily })).labels.daily).toEqual({ title: 'Daily Checklists', line: '3 of 8 ticked today' });
+    expect(buildDeskModel(inputs({ daily })).daily).toEqual(daily);
+    const none = buildDeskModel(inputs());
+    expect(none.daily).toBeNull();
+    expect(none.labels.daily.line).toBe('No daily list');
+  });
+});
+
 describe('rows', () => {
   const agenda = [
     entry({ id: 'class', start: jak('2026-11-30T09:00:00'), end: jak('2026-11-30T10:30:00') }),

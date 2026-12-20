@@ -8,6 +8,7 @@ import type { DashboardLayout } from '../../data/db';
 import {
   autoArrange,
   hideWidget,
+  mergeCatalog,
   moveWidget,
   resizeAt,
   setHeight,
@@ -133,7 +134,8 @@ function DashboardGrid() {
   );
 
   // Seeded on first read rather than in `session.tsx`, like `seedDefaultProperties`.
-  // A widget the catalog has grown since the last save is appended in its own row.
+  // A functional widget the catalog has grown since the last save is appended in
+  // its own row; a new app launcher waits on the hidden shelf instead.
   const layout = useMemo(() => {
     const stored = settings.dashboard;
     // A first-time account gets the same arrangement "Auto-adjust" would
@@ -144,9 +146,7 @@ function DashboardGrid() {
         catalog.map((widget) => ({ id: widget.id, app: widget.app, rank: widget.rank, kind: widget.kind })),
       );
     }
-    const known = new Set([...visibleIds(stored), ...stored.hidden]);
-    const missing = catalog.filter((widget) => !known.has(widget.id));
-    return missing.reduce((current, widget) => showWidget(current, widget.id), stored);
+    return mergeCatalog(stored, catalog);
   }, [settings.dashboard, catalog]);
 
   const write = useCallback(

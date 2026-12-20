@@ -11,8 +11,9 @@ import {
 import { db, defaultSettings, localScope, openScope, type SettingsRow } from '../data/db';
 import { readDashboardLayout } from '../programs/dashboard/layout';
 import { syncAll } from '../data/sync';
+import { ensureSeeds } from '../data/lists';
 import { createSyncQueue } from './syncQueue';
-import { isAdmin, signOutNow, watchAuth, type User } from '../data/firebase';
+import { cachedAdmin, isAdmin, signOutNow, watchAuth, type User } from '../data/firebase';
 import { applyThemeConcept } from '../concepts';
 import { loadFont } from './fonts';
 
@@ -77,7 +78,7 @@ interface SessionValue {
   /** Set when the local database could not be opened; `ready` is still true so the gate can show it. */
   startupError: string | null;
   /**
-   * Holds the `admin` custom claim, which unlocks admin-only programs.
+   * Holds whether `admins/{uid}` exists, which unlocks admin-only programs.
    *
    * Defaults to false and stays false on any error. A program wrongly hidden
    * is a puzzle; a program wrongly shown is a button that 403s, so the
@@ -175,10 +176,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           // so signing back in finds everything where it was.
           await withTimeout(openScope(next?.uid ?? localScope), OPEN_TIMEOUT_MS);
           setUser(next);
-          // Forced refresh on sign-in: a token minted before the claim was
-          // granted still carries the old claims for up to an hour, and "sign out
-          // and back in" is the one remedy a user will actually try.
-          setAdmin(next ? await isAdmin(true).catch(() => false) : false);
+          // The last answer shows at once; the admin document is then read in
+          // the background, so "sign out and back in" picks up a newly added one.
+          const cached = next ? cachedAdmin(next.uid) : false;
+          setAdmin(cached);
+          if (next) {
+            const seed = (admin: boolean) =>
+              ensureSeeds(admin)
+                .then(() => uid.current === next.uid && setRevision((n) => n + 1))
+                .catch(console.error);
+            void seed(cached);
+            void isAdmin()
+              .then((fresh) => {
+                if (uid.current !== next.uid || fresh === cached) return;
+                setAdmin(fresh);
+                return seed(fresh);
+              })
+              .catch(console.error);
+          }
           await loadSettings();
           opened = true;
         } catch (error) {
