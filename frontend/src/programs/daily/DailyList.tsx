@@ -22,15 +22,16 @@ export function useJakartaToday(): string {
 }
 
 function Notes({ notes }: { notes: string[] }) {
+  if (notes.length === 0) return null;
   return (
-    <>
-      {notes.map((note, index) => (
-        <p key={index} className="flex items-baseline gap-2 py-1 text-xs text-muted-foreground">
-          <span className={head}>Note</span>
-          <span>{note}</span>
-        </p>
-      ))}
-    </>
+    <div className="pt-1.5 text-xs text-muted-foreground">
+      <p className="font-semibold">Notes:</p>
+      <ul className="mt-1 flex flex-col gap-0.5">
+        {notes.map((note, index) => (
+          <li key={index}>- {note}</li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

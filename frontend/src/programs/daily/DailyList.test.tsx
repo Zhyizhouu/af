@@ -28,7 +28,8 @@ describe('DailyList', () => {
   it('renders seeded sections and the fixed note', async () => {
     mount(today);
     expect(await screen.findByText('Personal Life')).toBeInTheDocument();
-    expect(screen.getByText("Don't forget family time")).toBeInTheDocument();
+    expect(screen.getByText('Notes:')).toBeInTheDocument();
+    expect(screen.getByText("- Don't forget family time")).toBeInTheDocument();
   });
 
   it('ticking updates the count', async () => {
