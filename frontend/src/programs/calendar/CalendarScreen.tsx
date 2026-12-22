@@ -3,9 +3,11 @@ import { Plus } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { cn } from 'cn';
 import { Button } from '../../components/ui/button';
+import { DoneMark } from '../../components/ui/done-mark';
 import { DateToolbar } from '../../components/DateToolbar';
 import { useSession } from '../../app/session';
 import { readAgenda, type AgendaEntry } from '../../data/agenda';
+import { db } from '../../data/db';
 import { clock, dayStamp } from '../../data/format';
 import { entryEnd, findOverlaps, todoInstant } from '../../data/overlap';
 import { hexToRgba, toneText } from '../../data/tones';
@@ -35,6 +37,8 @@ import {
 import { ATTR } from '../../app/transition/attrs';
 import { EventEditor } from './EventEditor';
 import { EventDetails } from './EventDetails';
+import { listPages } from '../tasks/store';
+import { SessionBlockTrack } from '../tasks/SessionSteps';
 import { dropTimes } from './drag';
 import {
   DockPanel,
@@ -61,7 +65,9 @@ export function CalendarScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 's
   const phone = useIsMobile();
   const narrow = phone || paneWidth === 'split';
 
-  const incoming = (useLocation().state as { view?: CalendarView } | null)?.view;
+  const routeState = useLocation().state as { view?: CalendarView; newSession?: { taskId: string } } | null;
+  const incoming = routeState?.view;
+  const newSession = routeState?.newSession;
   const [view, setView] = useState<CalendarView>(() => {
     if (!incoming || !Object.hasOwn(viewLabels, incoming)) return 'month';
     // Phones and split panes have no year view; a split pane has no week view
@@ -74,7 +80,14 @@ export function CalendarScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 's
   const [todos, setTodos] = useState<TodoWithStep[]>([]);
   const [categories, setCategories] = useState<EventCategory[]>([...builtInCategories]);
   const [selected, setSelected] = useState<Date>(() => dayKey(new Date()));
-  const [editing, setEditing] = useState<{ id?: string; start: Date } | null>(null);
+  const [editing, setEditing] = useState<{
+    id?: string;
+    start: Date;
+    taskId?: string | null;
+    sectionIds?: string[];
+  } | null>(null);
+  const [tasks, setTasks] = useState<{ id: string; title: string }[]>([]);
+  const sessionHandled = useRef(false);
   const [viewing, setViewing] = useState<AgendaEntry | null>(null);
 
   const range = useMemo(() => visibleRange(view, anchor), [view, anchor]);
@@ -92,8 +105,9 @@ export function CalendarScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 's
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const [nextEntries, nextCategories] = await Promise.all([readAgenda(), listCategories()]);
+      const [nextEntries, nextCategories, pages] = await Promise.all([readAgenda(), listCategories(), listPages()]);
       if (cancelled) return;
+      setTasks(pages.map((page) => ({ id: page.id, title: page.title })));
       setEntries(nextEntries);
       setCategories(nextCategories);
       setAgendaLoaded(true);
@@ -124,6 +138,18 @@ export function CalendarScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 's
       cancelled = true;
     };
   }, [view, rangeFrom, rangeTo, extraKey, revision, todoTick]);
+
+  useEffect(() => {
+    if (!newSession || sessionHandled.current || !agendaLoaded) return;
+    sessionHandled.current = true;
+    const length = 30 * 60_000;
+    let at = Math.ceil(Date.now() / length) * length;
+    const busy = (t: number) =>
+      entries.some((entry) => !entry.allDay && entry.start.getTime() < t + length && entry.end.getTime() > t);
+    const endOfDay = new Date().setHours(23, 59, 59, 999);
+    while (busy(at) && at + length <= endOfDay) at += length;
+    setEditing({ start: new Date(at), taskId: newSession.taskId });
+  }, [newSession, agendaLoaded, entries]);
 
   const visible = useMemo(
     () =>
@@ -266,8 +292,18 @@ export function CalendarScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 's
           categories={categories}
           onClose={() => setViewing(null)}
           onEdit={() => {
-            setEditing({ id: viewing.id, start: viewing.start });
+            const target = viewing;
             setViewing(null);
+            void db()
+              .calendarEvents.get(target.id)
+              .then((row) =>
+                setEditing({
+                  id: target.id,
+                  start: target.start,
+                  taskId: row?.taskId ?? null,
+                  sectionIds: row?.sectionIds ?? [],
+                }),
+              );
           }}
           onDelete={() => void commit(() => deleteEvent(viewing.id))}
         />
@@ -282,6 +318,9 @@ export function CalendarScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 's
               : null
           }
           start={editing.start}
+          tasks={tasks}
+          initialTask={editing.taskId ?? null}
+          initialSectionIds={editing.sectionIds ?? []}
           onCancel={() => setEditing(null)}
           onSave={(input) => void commit(() => saveEvent({ ...input, id: editing.id }))}
           onDelete={editing.id ? () => void commit(() => deleteEvent(editing.id!)) : undefined}
@@ -1225,7 +1264,8 @@ function EventBlock({
           {note}
         </span>
       )}
-      {past && <span className="sr-only">Ended</span>}
+      {entry.kind === 'event' && height >= 44 && !preview && <SessionBlockTrack eventId={entry.id} />}
+      {past && (height >= 44 ? <DoneMark label="Ended" className="absolute right-1 bottom-1" /> : <span className="sr-only">Ended</span>)}
       {draggable && (
         <div
           {...{ 'data-resize': '' }}

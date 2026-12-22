@@ -63,7 +63,7 @@ export function TodoWidget() {
                 aria-label={item.text}
                 className="inset-field size-[18px] rounded-[5px]"
               />
-              <span className="min-w-0 flex-1 truncate text-sm">{item.text}</span>
+              <span className={cn('min-w-0 flex-1 truncate text-sm', item.checked && 'is-done-text')}>{item.text}</span>
               <Button
                 variant="ghost"
                 size="icon-xs"

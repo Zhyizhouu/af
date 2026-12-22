@@ -21,6 +21,7 @@ import { useDashboardDrag } from './widgets/useDashboardDrag';
 import { useHeightPin, useRowResize } from './widgets/useDashboardResize';
 import { AgendaProvider } from './AgendaContext';
 import { NextSlip } from './upnext/NextSlip';
+import { FocusBar } from './focus/FocusBar';
 import { PhoneTiles } from './phone/PhoneTiles';
 import { useIsMobile } from '../../hooks/use-mobile';
 import { WidgetFrame } from './widgets/WidgetFrame';
@@ -70,6 +71,7 @@ export function DashboardScreen() {
           onChange={choose}
         />
       </div>
+      <FocusBar />
       {view === 'desk' ? (
         <>
           <AgendaProvider>

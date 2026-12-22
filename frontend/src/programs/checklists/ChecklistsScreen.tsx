@@ -285,7 +285,7 @@ function SessionDetail({
                   <span
                     className={cn(
                       'text-sm',
-                      item.isChecked && 'text-subtle-foreground line-through',
+                      item.isChecked && 'is-done-text',
                     )}
                   >
                     {item.label}

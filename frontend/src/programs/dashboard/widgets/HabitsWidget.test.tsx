@@ -30,10 +30,10 @@ describe('HabitsWidget', () => {
     expect(screen.getAllByRole('columnheader')).toHaveLength(8);
   });
 
-  it('stamps the days a habit was done', async () => {
+  it('marks the days a habit was done', async () => {
     const { container } = render(<HabitsWidget />);
     await screen.findByText('Run');
-    expect(container.querySelectorAll('.af-stamp')).toHaveLength(2);
+    expect(container.querySelectorAll('.done-mark')).toHaveLength(2);
   });
 
   it('toggles today when the checkbox is clicked', async () => {

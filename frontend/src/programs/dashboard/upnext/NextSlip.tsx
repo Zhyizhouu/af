@@ -193,7 +193,18 @@ export function NextSlip({ variant }: { variant: 'strip' | 'widget' }) {
       ) : (
         <div className="info">{lead}</div>
       )}
-      <span className="stamp" aria-hidden="true">AF</span>
+      <span className="stamp" aria-hidden="true">
+        <svg viewBox="0 0 16 16" fill="none" className="size-3.5" aria-hidden="true">
+          <path
+            d="M3.5 8.5l3 3 6-7"
+            pathLength={1}
+            stroke="currentColor"
+            strokeWidth={1.75}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </span>
     </Link>
   );
 }

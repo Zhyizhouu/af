@@ -132,27 +132,18 @@ const moreLine = (c: CanvasRenderingContext2D, n: number, x: number, y: number, 
   if (n > 0) txt(c, '+' + n + ' ' + word, x, y, font(500, size, fam), col, align);
 };
 
-function afMark(c: CanvasRenderingContext2D, cx: number, cy: number, s: number, a: number, col: string, fam: string): void {
+function checkMark(c: CanvasRenderingContext2D, cx: number, cy: number, s: number, a: number, col: string): void {
   c.save();
-  c.translate(cx, cy);
-  c.rotate((-7 * Math.PI) / 180);
   c.globalAlpha = a;
   c.strokeStyle = col;
-  c.fillStyle = col;
-  c.lineWidth = Math.max(2, s * 0.09);
-  const w = s * 2.1;
-  const h = s * 1.35;
-  rr(c, -w / 2, -h / 2, w, h, Math.max(3, s * 0.1));
+  c.lineWidth = Math.max(2, s / 7);
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  c.beginPath();
+  c.moveTo(cx - s * 0.5, cy + s * 0.02);
+  c.lineTo(cx - s * 0.15, cy + s * 0.38);
+  c.lineTo(cx + s * 0.55, cy - s * 0.4);
   c.stroke();
-  c.font = font(800, s, fam);
-  c.textBaseline = 'middle';
-  c.textAlign = 'left';
-  const sp = s * 0.04;
-  const wa = c.measureText('A').width;
-  const wf = c.measureText('F').width;
-  const tw = wa + wf + sp;
-  c.fillText('A', -tw / 2, s * 0.04);
-  c.fillText('F', -tw / 2 + wa + sp, s * 0.04);
   c.restore();
 }
 
@@ -246,11 +237,22 @@ export const drawBlotter: Painter = (c, w, h, m, P) => {
     txt(c, fmtTime(r.start), BLOTTER_TIME_X, y + 48, font(600, 30, P.mono), ink.time);
     txt(c, fmtTime(r.end), BLOTTER_TIME_X, y + 84, font(500, 22, P.mono), P.ink3);
     const lines = wrap(c, r.title, 450, 2, font(600, 28, P.sans));
-    lines.forEach((l, j) => txt(c, l, 190, y + 42 + j * 32, font(600, 28, P.sans), ink.title));
+    const isDone = r.status === 'done';
+    if (isDone) c.globalAlpha = 0.55;
+    lines.forEach((l, j) => {
+      const ly = y + 42 + j * 32;
+      txt(c, l, 190, ly, font(600, 28, P.sans), ink.title);
+      if (isDone) {
+        c.font = font(600, 28, P.sans);
+        c.fillStyle = ink.title;
+        c.fillRect(190, ly - 10, c.measureText(l).width, 1);
+      }
+    });
+    if (isDone) c.globalAlpha = 1;
     if (lines.length === 1) fitTxt(c, r.sub, 190, y + 80, 530, 400, 22, P.sans, ink.sub, 'left', 16);
     const cx = BLOTTER_CX;
     const cy = y + ROW_CY;
-    if (r.status === 'done') afMark(c, cx, cy, 36, 0.93, P.sage, P.sans);
+    if (r.status === 'done') checkMark(c, cx, cy, 36, 0.93, P.sage);
     else if (r.status === 'missed') {
       c.globalAlpha = 0.5;
       c.strokeStyle = P.ink3;
@@ -468,7 +470,7 @@ export const drawQR: Painter = (c, w, h, _m, P) => {
 export const drawStampTop: Painter = (c, w, h, _m, P) => {
   c.fillStyle = P.wood;
   c.fillRect(0, 0, w, h);
-  afMark(c, w / 2, h / 2, Math.min(w, h) * 0.3, 0.92, '#f3ead3', P.sans);
+  checkMark(c, w / 2, h / 2, Math.min(w, h) * 0.4, 0.92, '#f3ead3');
 };
 
 const LEDGER_STEP = 46;
@@ -612,7 +614,7 @@ export const drawDaily: Painter = (c, w, h, m, P) => {
   txt(c, 'Daily Checklists', 22, 46, font(700, 26, P.sans), P.ink);
   if (!d) return;
   txt(c, d.ticked + ' / ' + d.total, 22, 112, font(700, 52, P.mono), P.ink);
-  if (d.total > 0 && d.ticked === d.total) afMark(c, w - 84, 94, 24, 0.93, P.sage, P.sans);
+  if (d.total > 0 && d.ticked === d.total) checkMark(c, w - 84, 94, 32, 0.93, P.sage);
   d.sections.slice(0, DAILY_ROWS).forEach((s, i) => {
     const y = 150 + i * 40;
     fitTxt(c, s.title, 22, y, w - 110, 500, 19, P.sans, P.ink2);

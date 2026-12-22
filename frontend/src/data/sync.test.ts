@@ -808,6 +808,41 @@ describe('sync', () => {
     });
   });
 
+  it('round trips a task step, a session event and a task page archive through Firestore', async () => {
+    await db().taskSteps.put({
+      id: 'step-1', taskId: 't1', sectionId: 's1', text: 'X', checked: true, doneAt: 5000,
+      sortOrder: 1, createdAt: 1000, updatedAt: 2000, deleted: false,
+    });
+    await db().calendarEvents.put({
+      id: 'ev-1', title: 'S', notes: '', start: 1, end: 2, allDay: false, category: 'other',
+      createdAt: 1, updatedAt: 2000, deleted: false, reminderMinutes: 0, taskId: 't1', sectionIds: ['s1'],
+    });
+    await syncAll('uid-1');
+
+    const pushed = written.get('users/uid-1/taskSteps/step-1')!;
+    expect(pushed.doneAt).toBeInstanceOf(Timestamp);
+    await db().taskSteps.clear();
+    await db().calendarEvents.clear();
+    remote.set('users/uid-1/taskSteps/step-1', { ...pushed, updatedAt: Timestamp.fromMillis(9000) });
+    remote.set('users/uid-1/events/ev-1', { ...written.get('users/uid-1/events/ev-1')!, updatedAt: Timestamp.fromMillis(9000) });
+    remote.set('users/uid-1/taskPages/p1', {
+      title: 'P', values: {}, body: '', sortOrder: 0, deleted: false,
+      createdAt: Timestamp.fromMillis(1), updatedAt: Timestamp.fromMillis(9000),
+      doneAt: Timestamp.fromMillis(7000), archivedAt: Timestamp.fromMillis(8000),
+    });
+    remote.set('users/uid-1/events/bad', {
+      title: 'B', start: Timestamp.fromMillis(1), end: Timestamp.fromMillis(2), sectionIds: [1, '', 'ok'],
+      createdAt: Timestamp.fromMillis(1), updatedAt: Timestamp.fromMillis(9000),
+    });
+
+    await syncAll('uid-1');
+
+    expect(await db().taskSteps.get('step-1')).toMatchObject({ text: 'X', checked: true, doneAt: 5000, updatedAt: 9000 });
+    expect(await db().calendarEvents.get('ev-1')).toMatchObject({ taskId: 't1', sectionIds: ['s1'] });
+    expect((await db().calendarEvents.get('bad'))!.sectionIds).toEqual(['ok']);
+    expect(await db().taskPages.get('p1')).toMatchObject({ doneAt: 7000, archivedAt: 8000 });
+  });
+
   it('round trips a daily check through Firestore', async () => {
     await db().dailyChecks.put({ id: '2026-12-20', day: '2026-12-20', ticked: ['a', 'b'], note: 'ok', updatedAt: 2000, deleted: false });
 

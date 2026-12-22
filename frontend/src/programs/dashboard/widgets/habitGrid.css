@@ -45,10 +45,10 @@
   border-radius: 3px;
   vertical-align: middle;
 }
-.habit-grid .af-stamp {
-  min-width: 26px;
+.habit-grid .done-mark {
+  width: 18px;
   height: 18px;
-  padding: 0 2px;
+  vertical-align: middle;
 }
 .habit-grid [data-slot='checkbox'] {
   width: 22px;

@@ -7,6 +7,7 @@ import { Landing } from './app/Landing';
 import { SessionProvider, useSession } from './app/session';
 import { programs } from './app/programs';
 import { Button } from './components/ui/button';
+import { ToastProvider } from './components/ui/toast';
 import { Monogram } from './components/brand/Monogram';
 import { watchRuntimeConfig } from './data/runtimeConfig';
 import { startReminderScheduler } from './data/reminders';
@@ -102,7 +103,9 @@ createRoot(root).render(
   <StrictMode>
     <BrowserRouter>
       <SessionProvider>
-        <Gate />
+        <ToastProvider>
+          <Gate />
+        </ToastProvider>
       </SessionProvider>
     </BrowserRouter>
   </StrictMode>,

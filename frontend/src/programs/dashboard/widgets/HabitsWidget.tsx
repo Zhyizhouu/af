@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Checkbox } from '../../../components/ui/checkbox';
+import { DoneMark } from '../../../components/ui/done-mark';
 import { useSession } from '../../../app/session';
 import { habitsDoneOn, listHabits, readDays, toggleHabit, todayKey } from '../../habits/store';
 import { dayFromKey, dayKeysFrom, dayLabel, jakartaDayKey } from '../../habits/time';
@@ -81,9 +82,7 @@ export function HabitsWidget() {
                         );
                       } else if (day >= born) {
                         mark = ticked ? (
-                          <span className="af-stamp" role="img" aria-label={`${habit.name}, ${dayLabel(day, today)}: done`}>
-                            AF
-                          </span>
+                          <DoneMark label={`${habit.name}, ${dayLabel(day, today)}: done`} />
                         ) : (
                           <span className="habit-grid__miss" role="img" aria-label={`${habit.name}, ${dayLabel(day, today)}: missed`} />
                         );
@@ -99,7 +98,7 @@ export function HabitsWidget() {
               })}
             </tbody>
           </table>
-          <p className="habit-grid__key">AF done, dashed box missed, blank before the habit started.</p>
+          <p className="habit-grid__key">Check done, dashed box missed, blank before the habit started.</p>
         </>
       )}
     </div>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { DoneMark } from '../../components/ui/done-mark';
 import { loadDailyRange } from '../../data/dailyChecks';
 import { addDaysToKey, dayFromKey, dayLabel } from '../habits/time';
 import '../dashboard/widgets/habitGrid.css';
@@ -116,11 +117,7 @@ function GroupRows({
             const done = data.ticked.get(day)?.has(item.id) ?? false;
             let mark = null;
             if (there && done) {
-              mark = (
-                <span className="af-stamp" role="img" aria-label={`${item.label}, ${dayLabel(day, today)}: done`}>
-                  AF
-                </span>
-              );
+              mark = <DoneMark label={`${item.label}, ${dayLabel(day, today)}: done`} />;
             } else if (there && missable) mark = <span className="habit-grid__miss" aria-hidden="true" />;
             return (
               <td key={day} className={day === today ? 'is-today' : undefined}>

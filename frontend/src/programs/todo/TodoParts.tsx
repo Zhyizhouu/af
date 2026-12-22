@@ -128,10 +128,10 @@ export function RowCells({
         {week ? (
           <div className="text-sm [overflow-wrap:anywhere]">
             {item.time && <span className="mr-1.5 font-semibold text-muted-foreground tabular-nums">{item.time}</span>}
-            <span>{item.text}</span>
+            <span className={cn(item.checked && 'is-done-text')}>{item.text}</span>
           </div>
         ) : (
-          <span className={cn('block truncate text-sm', item.checked && 'text-subtle-foreground line-through')}>{item.text}</span>
+          <span className={cn('block truncate text-sm', item.checked && 'is-done-text')}>{item.text}</span>
         )}
         {(meta.task || chip) && (
           <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">

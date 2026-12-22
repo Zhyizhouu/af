@@ -447,3 +447,32 @@ describe('Table view', () => {
     expect(trigger).toHaveFocus();
   });
 });
+
+describe('Archived view', () => {
+  it('lists an archived task and Restore brings it back', async () => {
+    localStorage.setItem('af.tasks.view', 'table');
+    const page = await createPage('Old news');
+    await db().taskPages.update(page.id, { archivedAt: Date.parse('2026-12-28T12:00:00+07:00') });
+    render(<TasksScreen />);
+
+    await screen.findByRole('button', { name: 'Archived' });
+    expect(screen.queryByText('Old news')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Archived' }));
+    expect(await screen.findByText('Old news')).toBeInTheDocument();
+    expect(screen.getByText('Archived 28 Dec 2026')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Restore Old news' }));
+    await waitFor(async () => expect((await listPages()).map((p) => p.title)).toContain('Old news'));
+    expect(await screen.findByText(/Nothing archived yet/)).toBeInTheDocument();
+  });
+
+  it('shows a compact section track under a task title', async () => {
+    localStorage.setItem('af.tasks.view', 'table');
+    const page = await createPage('Tracked');
+    const { addSection, addStep } = await import('./sections');
+    const section = await addSection(page.id, 'Ideation');
+    await addStep(page.id, section.id, 'X');
+    render(<TasksScreen />);
+    expect(await screen.findByRole('img', { name: 'Ideation 0/1' })).toBeInTheDocument();
+  });
+});

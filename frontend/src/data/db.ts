@@ -27,6 +27,8 @@ export interface CalendarEventRow {
   /** Minutes before `start` to show a reminder notification. 0 is off —
    *  there is no such thing as a reminder due at the event's own start. */
   reminderMinutes: number;
+  taskId?: string | null;
+  sectionIds?: string[];
 }
 
 export interface ProctorSessionRow {
@@ -238,6 +240,31 @@ export interface TaskPageRow {
   createdAt: number;
   updatedAt: number;
   deleted: boolean;
+  doneAt?: number | null;
+  archivedAt?: number | null;
+}
+
+export interface TaskSectionRow {
+  id: string;
+  taskId: string;
+  title: string;
+  sortOrder: number;
+  createdAt: number;
+  updatedAt: number;
+  deleted: boolean;
+}
+
+export interface TaskStepRow {
+  id: string;
+  taskId: string;
+  sectionId: string;
+  text: string;
+  checked: boolean;
+  doneAt: number | null;
+  sortOrder: number;
+  createdAt: number;
+  updatedAt: number;
+  deleted: boolean;
 }
 
 /**
@@ -328,6 +355,8 @@ export class AfDatabase extends Dexie {
   aiConversations!: EntityTable<AiConversationRow, 'id'>;
   taskProperties!: EntityTable<TaskPropertyRow, 'id'>;
   taskPages!: EntityTable<TaskPageRow, 'id'>;
+  taskSections!: EntityTable<TaskSectionRow, 'id'>;
+  taskSteps!: EntityTable<TaskStepRow, 'id'>;
   settings!: EntityTable<SettingsRow, 'id'>;
   todoItems!: EntityTable<TodoItemRow, 'id'>;
   syncMarks!: EntityTable<SyncMarkRow, 'name'>;
@@ -375,6 +404,10 @@ export class AfDatabase extends Dexie {
       listVersions: 'id, list, effectiveFrom, updatedAt, deleted',
       dailyChecks: 'id, day, updatedAt, deleted',
       evaluations: 'id, kind, end, updatedAt, deleted',
+    });
+    this.version(10).stores({
+      taskSections: 'id, taskId, sortOrder, updatedAt, deleted',
+      taskSteps: 'id, taskId, sectionId, sortOrder, updatedAt, deleted',
     });
   }
 }

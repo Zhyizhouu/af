@@ -1,3 +1,4 @@
+import { Skeleton } from '../../../components/ui/skeleton';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSession } from '../../../app/session';
 import { currentDesk, registerDesk, requestCalendarEnter, type DeskBridge } from '../../../app/transition/bridge';
@@ -245,7 +246,12 @@ function DeskStage({ onRetry }: { onRetry: () => void }) {
           </p>
         )}
       </div>
-      {!model && !error && <p className="desk-loading" role="status">Loading your desk</p>}
+      {!model && !error && (
+        <div role="status" className="pointer-events-none absolute inset-0 grid place-items-center p-6">
+          <Skeleton className="h-[70%] w-[min(92%,760px)]" />
+          <span className="sr-only">Loading your desk</span>
+        </div>
+      )}
       {model && !note && (
         <div className="desk-keys">
           {LISTED.filter((id) => id !== 'daily' || model.daily).map((id) => (

@@ -3,7 +3,7 @@ import { cn } from "cn"
 import { CheckIcon } from "lucide-react"
 import { Checkbox as CheckboxPrimitive } from "radix-ui"
 
-/** `variant="tick"` marks a completion tick (a to-do, a checklist item, a habit), which a theme may draw differently from a form checkbox. */
+/** `variant="tick"` marks a completion tick (a to-do, a checklist item, a habit) with an animated check path instead of the form CheckIcon. */
 function Checkbox({
   className,
   variant,
@@ -23,7 +23,20 @@ function Checkbox({
         data-slot="checkbox-indicator"
         className="grid place-content-center text-current transition-none"
       >
-        <CheckIcon className="size-3.5" />
+        {variant === "tick" ? (
+          <svg viewBox="0 0 16 16" fill="none" className="size-3.5" aria-hidden="true">
+            <path
+              d="M3.5 8.5l3 3 6-7"
+              pathLength={1}
+              stroke="currentColor"
+              strokeWidth={1.75}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        ) : (
+          <CheckIcon className="size-3.5" />
+        )}
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>
   )

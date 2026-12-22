@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSession } from '../../app/session';
 import { Button } from '../../components/ui/button';
+import { EmptyState } from '../../components/ui/empty-state';
+import { Reveal } from '../../components/ui/reveal';
 import { SegmentedControl } from '../../components/SegmentedControl';
 import { type EvaluationRow } from '../../data/db';
 import { firstTickedDay, listEvaluations, pendingEvaluations, type PendingEvaluation } from '../../data/evaluations';
@@ -24,6 +26,7 @@ export function EvaluationsScreen({ today = jakartaDayKey() }: { today?: string 
   const { revision } = useSession();
   const [due, setDue] = useState<PendingEvaluation[]>([]);
   const [saved, setSaved] = useState<EvaluationRow[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [firstDay, setFirstDay] = useState(today);
   const [filter, setFilter] = useState<Filter>('all');
   const [open, setOpen] = useState<{ kind: EvaluationKind; start: string; end: string } | null>(null);
@@ -34,6 +37,7 @@ export function EvaluationsScreen({ today = jakartaDayKey() }: { today?: string 
     setSaved(rows);
     setFirstDay(first);
     setDue(pendingEvaluations(today, rows, first));
+    setLoaded(true);
   }, [today]);
 
   useEffect(() => {
@@ -62,8 +66,9 @@ export function EvaluationsScreen({ today = jakartaDayKey() }: { today?: string 
       <div className="flex flex-col gap-3.5">
         <section className={panel}>
           <h2 className="mb-3.5 text-[15px] font-semibold">Due</h2>
+          <Reveal loading={!loaded} rows={2}>
           {due.length === 0 ? (
-            <p className="text-xs text-muted-foreground">Nothing due. The next weekly evaluation opens on Sunday.</p>
+            <EmptyState>Nothing due. The next weekly evaluation opens on Sunday.</EmptyState>
           ) : (
             <ul>
               {due.map((item) => (
@@ -79,6 +84,7 @@ export function EvaluationsScreen({ today = jakartaDayKey() }: { today?: string 
               ))}
             </ul>
           )}
+          </Reveal>
         </section>
         <section className={panel}>
           <h2 className="mb-3.5 text-[15px] font-semibold">This week so far</h2>
@@ -90,8 +96,9 @@ export function EvaluationsScreen({ today = jakartaDayKey() }: { today?: string 
             <h2 className="text-[15px] font-semibold">Saved</h2>
             <SegmentedControl label="Kind" options={filters} value={filter} onChange={setFilter} size="compact" />
           </div>
+          <Reveal loading={!loaded} rows={3}>
           {shown.length === 0 ? (
-            <p className="text-xs text-muted-foreground">No saved evaluations yet.</p>
+            <EmptyState>No saved evaluations yet.</EmptyState>
           ) : (
             <ul>
               {shown.map((row) => (
@@ -111,6 +118,7 @@ export function EvaluationsScreen({ today = jakartaDayKey() }: { today?: string 
               ))}
             </ul>
           )}
+          </Reveal>
         </section>
       </div>
     </div>

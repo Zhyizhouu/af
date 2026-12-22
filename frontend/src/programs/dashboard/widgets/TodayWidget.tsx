@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { cn } from 'cn';
+import { DoneMark } from '../../../components/ui/done-mark';
 import { dayStamp, formatDuration } from '../../../data/format';
 import { entryEnd } from '../../../data/overlap';
 import { entryColour } from '../../calendar/categories';
@@ -66,7 +67,7 @@ export function TodayWidget() {
                   </td>
                   <td className="today-sheet__mark">
                     {isPast ? (
-                      <span className="sr-only">Ended</span>
+                      <DoneMark label="Ended" />
                     ) : isNow ? (
                       <span className="today-sheet__now">Now</span>
                     ) : isNext ? (

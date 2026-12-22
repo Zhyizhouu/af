@@ -39,9 +39,9 @@ describe('evaluations screen', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Save evaluation' }));
     expect(await screen.findByText('Save and lock?')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Save and lock' }));
+    fireEvent.pointerDown(screen.getByRole('button', { name: /Hold to save and lock/ }));
 
-    expect(await screen.findByText('Early starts')).toBeInTheDocument();
+    expect(await screen.findByText('Early starts', {}, { timeout: 3000 })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText(/Saved evaluations cannot be changed/)).toBeInTheDocument());
     const rows = await db().evaluations.toArray();
     expect(rows).toHaveLength(1);
@@ -67,8 +67,8 @@ describe('evaluations screen', () => {
       deleted: false,
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save evaluation' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Save and lock' }));
-    expect(await screen.findByText('Already saved on another device.')).toBeInTheDocument();
+    fireEvent.pointerDown(await screen.findByRole('button', { name: /Hold to save and lock/ }));
+    expect(await screen.findByText('Already saved on another device.', {}, { timeout: 3000 })).toBeInTheDocument();
     expect(await screen.findByText('Theirs')).toBeInTheDocument();
   });
 });

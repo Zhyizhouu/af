@@ -7,6 +7,7 @@ import type { TodoItemRow } from '../../data/db';
 import { entryEnd } from '../../data/overlap';
 import { jakartaClock } from '../habits/time';
 import { addTodo, dragIndexes, setTodoTime } from './store';
+import { EmptyState } from '../../components/ui/empty-state';
 import { AddForm, RowCells, type TodoMeta } from './TodoParts';
 import type { After, RowProps } from './useTodoDrag';
 
@@ -87,9 +88,9 @@ export function DayPanel({
         <AddForm variant="day" onAdd={(text, time) => after(() => addTodo(text, day, { time }))} />
 
         {open.length === 0 ? (
-          <p data-todo-empty className="mt-3 text-[13px] text-muted-foreground">
+          <EmptyState data-todo-empty className="mt-3 text-[13px]">
             Nothing open on this day.
-          </p>
+          </EmptyState>
         ) : (
           <ul className="m-0 mt-3 flex list-none flex-col gap-2 p-0">{blocks}</ul>
         )}

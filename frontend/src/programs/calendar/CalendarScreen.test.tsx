@@ -9,6 +9,8 @@ import { addTodo, listTodosForDay, listTodosInRange } from '../todo/store';
 import { MemoryRouter } from 'react-router-dom';
 import { CalendarScreen } from './CalendarScreen';
 import { saveEvent } from './store';
+import { addSection } from '../tasks/sections';
+import { createPage } from '../tasks/store';
 
 vi.mock('../../data/agenda', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../data/agenda')>();
@@ -29,7 +31,7 @@ const localToday = () => {
   return keyFromDay(new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())));
 };
 
-const render = (ui: ReactElement, state?: { view: string }) =>
+const render = (ui: ReactElement, state?: { view?: string; newSession?: { taskId: string } }) =>
   rtlRender(<MemoryRouter initialEntries={[{ pathname: '/calendar', state }]}>{ui}</MemoryRouter>);
 
 const today = localToday();
@@ -440,5 +442,17 @@ describe('CalendarScreen details', () => {
     expect(within(dialog).getByRole('button', { name: 'Edit' })).toBeInTheDocument();
     fireEvent.click(within(dialog).getAllByRole('button', { name: 'Close' }).at(-1)!);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+});
+
+describe('CalendarScreen scheduled sessions', () => {
+  it('opens the event form with the task preselected when sent from a task', async () => {
+    const page = await createPage('Launch');
+    await addSection(page.id, 'Ideation');
+    render(<CalendarScreen />, { newSession: { taskId: page.id } });
+
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Ideation' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Task' })).toHaveTextContent('Launch');
   });
 });

@@ -12,4 +12,10 @@ describe('Checkbox', () => {
     render(<Checkbox aria-label="Plain" />);
     expect(screen.getByRole('checkbox', { name: 'Plain' }).hasAttribute('data-variant')).toBe(false);
   });
+
+  it('renders an svg check path and no AF text when a tick is checked', () => {
+    const { container } = render(<Checkbox variant="tick" checked aria-label="Done" />);
+    expect(container.querySelector('svg path')).not.toBeNull();
+    expect(container.textContent).not.toContain('AF');
+  });
 });

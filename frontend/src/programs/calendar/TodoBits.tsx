@@ -66,7 +66,7 @@ export function TodoText({ item, className }: { item: TodoWithStep; className?: 
     <span
       className={cn(
         'block min-w-0 truncate',
-        item.todo.checked && 'text-muted-foreground line-through',
+        item.todo.checked && 'is-done-text',
         className,
       )}
     >

@@ -738,3 +738,19 @@ describe('task to-do links', () => {
     expect(await db().taskPages.get(task.id)).toEqual(before);
   });
 });
+
+describe('doneAt', () => {
+  it('is set when status becomes done and cleared when it leaves', async () => {
+    await seedDefaultProperties();
+    const status = statusPropertyOf(await listProperties())!;
+    const done = status.options.find((o) => o.label === 'Done')!;
+    const doing = status.options.find((o) => o.label === 'In progress')!;
+    const page = await createPage('T');
+
+    await savePageValue(page.id, status.id, done.id);
+    expect((await db().taskPages.get(page.id))!.doneAt).toBeTypeOf('number');
+
+    await savePageValue(page.id, status.id, doing.id);
+    expect((await db().taskPages.get(page.id))!.doneAt).toBeNull();
+  });
+});

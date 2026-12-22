@@ -29,7 +29,7 @@ async function readWindow(now: Date): Promise<AgendaEntry[]> {
 async function readTasks(): Promise<DeskTask[]> {
   const [properties, pages] = await Promise.all([
     db().taskProperties.filter((row) => !row.deleted).toArray(),
-    db().taskPages.filter((row) => !row.deleted).toArray(),
+    db().taskPages.filter((row) => !row.deleted && !row.archivedAt).toArray(),
   ]);
   const status = statusPropertyOf(properties);
   const steps = new Map<string, { done: number; total: number }>();

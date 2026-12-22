@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '../../components/ui/button';
+import { EmptyState } from '../../components/ui/empty-state';
+import { useToast } from '../../components/ui/toast';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
 import { SegmentedControl } from '../../components/SegmentedControl';
 import { useSession } from '../../app/session';
@@ -24,6 +26,7 @@ const longDate = (day: string): string =>
 
 export function SetupScreen() {
   const { admin, revision, requestSync } = useSession();
+  const { toast } = useToast();
   const today = jakartaDayKey();
   const options = useMemo(() => (admin ? adminLists : adminLists.slice(2)), [admin]);
   const [list, setList] = useState<string>(options[0]!.id);
@@ -32,7 +35,6 @@ export function SetupScreen() {
   const [versions, setVersions] = useState<ListVersionRow[]>([]);
   const [asking, setAsking] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
   const shown = useRef<{ base: ListVersionRow | undefined; draft: ListSection[] } | null>(null);
   const loadedList = useRef<string | null>(null);
   const forceDraft = useRef(false);
@@ -75,8 +77,7 @@ export function SetupScreen() {
     requestSync();
     forceDraft.current = true;
     await load();
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+    toast({ text: 'Saved.' });
   };
 
   const choose = (id: string) => {
@@ -98,7 +99,6 @@ export function SetupScreen() {
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <SegmentedControl label="List" options={options} value={list} onChange={choose} />
         <span className="ml-auto" />
-        {saved && <span className={caption}>Saved.</span>}
         {dirty && (
           <Button type="button" variant="ghost" onClick={() => setDraft(base ? clone(base.sections) : list === 'prompts' ? [emptySection('Prompts')] : [])}>
             Discard
@@ -110,7 +110,7 @@ export function SetupScreen() {
       </div>
 
       <div className="mb-3.5 flex flex-col gap-1">
-        <p className={caption}>{inEffect}</p>
+        {base ? <p className={caption}>{inEffect}</p> : <EmptyState>{inEffect}</EmptyState>}
         {list.startsWith('proctor:') && (
           <p className={caption}>New sessions use this list. Sessions already created keep theirs.</p>
         )}

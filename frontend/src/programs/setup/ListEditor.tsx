@@ -9,6 +9,7 @@ import {
 } from '../../components/ui/dropdown-menu';
 import type { ListSection } from '../../data/db';
 import { LIMITS } from '../../data/limits';
+import { CharCount } from '../../components/ui/char-count';
 import { newItemId, newSectionId } from '../../data/lists';
 
 export const emptySection = (title = ''): ListSection => ({ id: newSectionId(), title, items: [], notes: [] });
@@ -120,6 +121,7 @@ export function ListEditor({ list, sections, onChange }: Props) {
                   value={section.title}
                   onChange={(e) => set(si, { title: e.target.value })}
                 />
+                <CharCount length={section.title.length} max={LIMITS.title} className="mt-2 shrink-0" />
                 <RowMenu
                   label={`Actions for section ${section.title || si + 1}`}
                   upLabel="Move section up"
@@ -149,6 +151,7 @@ export function ListEditor({ list, sections, onChange }: Props) {
                       set(si, { items: section.items.map((x, k) => (k === ii ? { ...x, label: e.target.value } : x)) })
                     }
                   />
+                  <CharCount length={item.label.length} max={LIMITS.label} className="shrink-0" />
                   <RowMenu
                     label={`Actions for ${name}`}
                     upLabel="Move up"
@@ -187,6 +190,7 @@ export function ListEditor({ list, sections, onChange }: Props) {
                     value={note}
                     onChange={(e) => set(si, { notes: section.notes.map((x, k) => (k === ni ? e.target.value : x)) })}
                   />
+                  <CharCount length={note.length} max={LIMITS.note} className="shrink-0" />
                   <RowMenu
                     label={`Actions for note ${ni + 1}`}
                     deleteLabel="Delete"

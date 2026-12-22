@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   loadFont: vi.fn(),
   isAdmin: vi.fn(async () => false),
   ensureSeeds: vi.fn(async () => undefined),
+  archiveDueTasks: vi.fn(async () => 0),
 }));
 
 vi.mock('./fonts', () => ({ loadFont: h.loadFont }));
@@ -36,6 +37,8 @@ vi.mock('../data/db', async () => {
 });
 
 vi.mock('../data/lists', () => ({ ensureSeeds: h.ensureSeeds }));
+
+vi.mock('../programs/tasks/archive', () => ({ archiveDueTasks: h.archiveDueTasks }));
 
 vi.mock('../data/sync', () => ({ syncAll: h.syncAll }));
 
@@ -76,6 +79,7 @@ describe('SessionProvider startup', () => {
     h.loadFont.mockReset();
     h.isAdmin.mockReset().mockResolvedValue(false);
     h.ensureSeeds.mockReset().mockResolvedValue(undefined);
+    h.archiveDueTasks.mockReset().mockResolvedValue(0);
     localStorage.clear();
     vi.spyOn(console, 'error').mockImplementation(() => {});
   });
@@ -139,6 +143,15 @@ describe('SessionProvider startup', () => {
     expect(text('ready')).toBe('true');
     expect(text('admin')).toBe('true');
     expect(h.ensureSeeds).toHaveBeenCalledWith(true);
+  });
+
+  it('archives due tasks once after sign-in', async () => {
+    h.openScope.mockResolvedValue(undefined);
+    await signIn();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(h.archiveDueTasks).toHaveBeenCalledTimes(1);
   });
 
   it('clears the error on a later successful open', async () => {

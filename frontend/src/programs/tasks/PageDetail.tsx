@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useInRouterContext, useNavigate } from 'react-router-dom';
 import {
   Calendar,
   CircleDot,
@@ -12,13 +13,18 @@ import {
   Type,
   X,
 } from 'lucide-react';
+import { Button } from '../../components/ui/button';
 import { Checkbox } from '../../components/ui/checkbox';
+import { clock, dayStamp } from '../../data/format';
+import { listSections } from './sections';
+import { sessionsForTask } from './sessions';
 import { Input } from '../../components/ui/input';
 import type { TaskPageIcon, TaskPageRow, TaskPropertyRow, TaskPropertyType } from '../../data/db';
 import { tintStyle, toneColor } from '../../data/tones';
 import { dateValueFromKey, dateValueKey } from './dateValue';
 import { IconPicker } from './IconPicker';
 import { PageBody } from './PageBody';
+import { PageSections } from './PageSections';
 import { PageSteps } from './PageSteps';
 import { deletePage, findPriorityProperty, savePageField, savePageValue } from './store';
 
@@ -222,6 +228,10 @@ export function PageDetail({
           </div>
         ))}
       </div>
+
+      <PageSections key={`sections:${page.id}`} page={page} properties={properties} onChange={onChange} />
+
+      <PageSessions key={`sessions:${page.id}`} taskId={page.id} />
 
       <PageSteps key={page.id} page={page} onChange={onChange} />
 
@@ -451,5 +461,62 @@ function DraftInput({
         }
       }}
     />
+  );
+}
+
+function PageSessions({ taskId }: { taskId: string }) {
+  return useInRouterContext() ? <ScheduleSession taskId={taskId} /> : null;
+}
+
+function ScheduleSession({ taskId }: { taskId: string }) {
+  const navigate = useNavigate();
+  const [upcoming, setUpcoming] = useState<{ id: string; when: string; names: string }[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const [rows, sections] = await Promise.all([sessionsForTask(taskId), listSections(taskId)]);
+      if (cancelled) return;
+      const now = Date.now();
+      setUpcoming(
+        rows
+          .filter((row) => row.end > now)
+          .map((row) => ({
+            id: row.id,
+            when: `${dayStamp.format(new Date(row.start))}, ${clock.format(new Date(row.start))}`,
+            names: (row.sectionIds ?? [])
+              .map((id) => sections.find((section) => section.id === id)?.title)
+              .filter(Boolean)
+              .join(', '),
+          })),
+      );
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [taskId]);
+
+  return (
+    <div className="mb-3.5 flex flex-col gap-2">
+      <div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => navigate('/calendar', { state: { newSession: { taskId } } })}
+        >
+          Schedule session
+        </Button>
+      </div>
+      {upcoming.length > 0 && (
+        <ul aria-label="Upcoming sessions" className="m-0 list-none p-0">
+          {upcoming.map((item) => (
+            <li key={item.id} className="flex items-baseline gap-2 border-b border-border py-1.5 text-[13px] last:border-b-0">
+              <span className="font-mono text-xs text-muted-foreground tabular-nums">{item.when}</span>
+              <span className="min-w-0 flex-1 truncate">{item.names || 'No sections'}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

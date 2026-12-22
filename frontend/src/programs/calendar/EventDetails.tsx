@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Button } from '../../components/ui/button';
 import {
   Dialog,
@@ -8,6 +9,8 @@ import {
   DialogTitle,
 } from '../../components/ui/dialog';
 import type { AgendaEntry } from '../../data/agenda';
+import { db } from '../../data/db';
+import { SessionPanel, useSessionEvent, useSessionSections } from '../tasks/SessionSteps';
 import { clock, dayStamp } from '../../data/format';
 import { entryColour, type EventCategory } from './categories';
 
@@ -45,6 +48,23 @@ export function EventDetails({
   const [confirming, setConfirming] = useState(false);
   const owned = entry.kind === 'event';
   const label = kindLabel[entry.kind];
+  const session = useSessionEvent(entry.id);
+  const { sections, toggle } = useSessionSections(session);
+  const [taskTitle, setTaskTitle] = useState('');
+  const taskId = session?.taskId;
+
+  useEffect(() => {
+    if (!taskId) return;
+    let cancelled = false;
+    void db()
+      .taskPages.get(taskId)
+      .then((page) => {
+        if (!cancelled) setTaskTitle(page?.title ?? '');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [taskId]);
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -68,6 +88,12 @@ export function EventDetails({
             <span className="text-[11px] tracking-wide text-muted-foreground uppercase">{label}</span>
           )}
           <span className="font-mono text-[12.5px] text-muted-foreground">{entryWhen(entry)}</span>
+          {taskId && taskTitle && (
+            <Link to="/tasks" className="text-[13px] text-primary underline-offset-2 hover:underline">
+              {taskTitle}
+            </Link>
+          )}
+          {session && <SessionPanel sections={sections} onToggle={(id) => void toggle(id)} />}
           {entry.subtitle && (
             <p className="max-h-60 overflow-y-auto text-[13px] whitespace-pre-wrap">{entry.subtitle}</p>
           )}

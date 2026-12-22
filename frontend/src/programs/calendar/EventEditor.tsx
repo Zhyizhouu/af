@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { X } from 'lucide-react';
 import { cn } from 'cn';
 import { Button } from '../../components/ui/button';
 import { Checkbox } from '../../components/ui/checkbox';
@@ -23,6 +24,18 @@ import { notificationPermission, requestNotificationPermission } from '../../dat
 import { reminderOptions } from '../../data/reminders';
 import { type EventCategory } from './categories';
 import { toneColor } from '../../data/tones';
+import { taskProgress } from '../tasks/sections';
+import { stateText } from '../tasks/SessionSteps';
+
+const NO_TASK = '__none';
+
+interface SectionOption {
+  id: string;
+  title: string;
+  done: number;
+  total: number;
+  state: keyof typeof stateText;
+}
 
 const localInput = (value: Date): string => {
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -43,6 +56,9 @@ export function EventEditor({
   initial,
   start,
   categories,
+  tasks = [],
+  initialTask = null,
+  initialSectionIds = [],
   onSave,
   onCancel,
   onDelete,
@@ -50,6 +66,9 @@ export function EventEditor({
   initial: AgendaEntry | null;
   start: Date;
   categories: EventCategory[];
+  tasks?: { id: string; title: string }[];
+  initialTask?: string | null;
+  initialSectionIds?: string[];
   onSave: (input: {
     title: string;
     start: Date;
@@ -58,11 +77,15 @@ export function EventEditor({
     allDay: boolean;
     category: string;
     reminderMinutes: number;
+    taskId: string | null;
+    sectionIds: string[];
   }) => void;
   onCancel: () => void;
   onDelete?: () => void;
 }) {
-  const [title, setTitle] = useState(initial?.title ?? '');
+  const [title, setTitle] = useState(
+    initial?.title ?? (initialTask ? (tasks.find((task) => task.id === initialTask)?.title ?? '') : ''),
+  );
   const [notes, setNotes] = useState(initial?.subtitle ?? '');
   const [allDay, setAllDay] = useState(initial?.allDay ?? false);
   const [category, setCategory] = useState(initial?.category || 'other');
@@ -75,6 +98,29 @@ export function EventEditor({
     (initial?.reminderMinutes ?? 0) > 0 && notificationPermission() === 'denied',
   );
   const [confirming, setConfirming] = useState(false);
+  const [taskId, setTaskId] = useState<string | null>(initialTask);
+  const [sectionIds, setSectionIds] = useState<string[]>(initialSectionIds);
+  const [options, setOptions] = useState<SectionOption[]>([]);
+
+  useEffect(() => {
+    if (!taskId) {
+      setOptions([]);
+      return;
+    }
+    let cancelled = false;
+    void taskProgress(taskId).then((rows) => {
+      if (cancelled) return;
+      setOptions(rows.map(({ section, ...progress }) => ({ id: section.id, title: section.title, ...progress })));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [taskId]);
+
+  const picked = sectionIds
+    .map((id) => options.find((option) => option.id === id))
+    .filter((option): option is SectionOption => !!option);
+  const available = options.filter((option) => !sectionIds.includes(option.id));
 
   const readOnly = initial?.kind === 'session';
 
@@ -168,6 +214,75 @@ export function EventEditor({
             </div>
 
             <div className="flex flex-col gap-1.5">
+              <Label htmlFor="event-task" className="text-[12px] text-muted-foreground">
+                Task
+              </Label>
+              <Select
+                value={taskId ?? NO_TASK}
+                onValueChange={(value) => {
+                  setTaskId(value === NO_TASK ? null : value);
+                  setSectionIds([]);
+                }}
+              >
+                <SelectTrigger id="event-task" className="inset-field w-full rounded-[10px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NO_TASK}>None</SelectItem>
+                  {tasks.map((task) => (
+                    <SelectItem key={task.id} value={task.id}>
+                      {task.title || 'Untitled'}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {taskId && options.length === 0 && (
+                <p className="text-xs text-muted-foreground">This task has no sections yet.</p>
+              )}
+              {available.length > 0 && (
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Sections to add">
+                  {available.map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      className="inset-field rounded-[4px] px-2 py-1 text-[11px] text-muted-foreground hover:bg-primary/[0.07] hover:text-foreground"
+                      onClick={() => setSectionIds((ids) => [...ids, option.id])}
+                    >
+                      {option.title}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {picked.length > 0 && (
+                <div className="flex flex-col gap-1.5" role="list" aria-label="This session">
+                  <span className="text-[11px] font-bold tracking-[0.06em] text-muted-foreground uppercase">
+                    This session
+                  </span>
+                  {picked.map((option) => (
+                    <div
+                      key={option.id}
+                      role="listitem"
+                      className="flex items-center gap-2 rounded-[4px] border border-border bg-card px-2.5 py-1.5 text-[13px] motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-1 motion-safe:duration-[160ms]"
+                    >
+                      <span className="min-w-0 flex-1 truncate">{option.title}</span>
+                      <span className={cn('font-mono text-xs tabular-nums', stateText[option.state])}>
+                        {option.done}/{option.total}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${option.title}`}
+                        className="rounded-[4px] p-0.5 text-muted-foreground hover:bg-primary/[0.07] hover:text-foreground"
+                        onClick={() => setSectionIds((ids) => ids.filter((id) => id !== option.id))}
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-1.5">
               <Label htmlFor="event-notes" className="text-[12px] text-muted-foreground">
                 Notes
               </Label>
@@ -251,6 +366,8 @@ export function EventEditor({
                   allDay,
                   category,
                   reminderMinutes,
+                  taskId,
+                  sectionIds: taskId ? sectionIds : [],
                 });
               }}
             >

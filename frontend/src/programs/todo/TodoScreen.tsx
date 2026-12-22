@@ -11,6 +11,7 @@ import { findOverlaps, readEntriesForDays } from '../../data/overlap';
 import { useIsMobile } from '../../hooks/use-mobile';
 import { addDaysToKey, dayFromKey, jakartaDayKey, keyFromDay, weekStartKey, weekdayShortMonFirst } from '../habits/time';
 import { addTodo, dragIndexes, listTodosInRange, orderForDisplay, withSteps, type TodoWithStep } from './store';
+import { EmptyState } from '../../components/ui/empty-state';
 import { DayPanel, type MetaOf } from './DayPanel';
 import { AddForm, RowCells, type TodoMeta } from './TodoParts';
 import { useTodoDrag, type After, type RowProps } from './useTodoDrag';
@@ -256,9 +257,9 @@ export function TodoScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 'split
 
                   <div className="flex min-w-0 flex-col gap-2.5">
                     {dayOpen.length === 0 ? (
-                      <p data-todo-empty className="m-0 text-[13px] text-muted-foreground">
+                      <EmptyState data-todo-empty="" className="m-0 text-[13px]">
                         Nothing open.
-                      </p>
+                      </EmptyState>
                     ) : (
                       <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-x-6 gap-y-[9px] p-0">
                         {dayOpen.map((item, index) => (

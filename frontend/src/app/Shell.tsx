@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { forwardRef, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { NavLink, type NavLinkProps, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { cn } from 'cn';
 import { Settings } from 'lucide-react';
@@ -9,6 +9,7 @@ import { useSession, type SyncStatus } from './session';
 import { Intro } from './Intro';
 import { MobileTabBar, ProgramIcon } from './MobileTabBar';
 import { useIsMobile } from '../hooks/use-mobile';
+import { useToast } from '../components/ui/toast';
 import { SheetLiftOverlay } from './transition/SheetLiftOverlay';
 import { ATTR } from './transition/attrs';
 import { hasDashboardBackListener, requestDashboardBack } from './transition/bridge';
@@ -162,8 +163,14 @@ export function Shell() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const { admin, settings, user, syncNow, signOut } = useSession();
+  const { admin, settings, user, syncNow, signOut, syncError } = useSession();
+  const { toast } = useToast();
   const isMobile = useIsMobile();
+  const lastSyncError = useRef<string | null>(null);
+  useEffect(() => {
+    if (syncError && syncError !== lastSyncError.current) toast({ text: 'Sync failed: ' + syncError, tone: 'error' });
+    lastSyncError.current = syncError;
+  }, [syncError, toast]);
   const [showProfile, setShowProfile] = useState(false);
 
   const available = visiblePrograms(admin, settings.hiddenPrograms);

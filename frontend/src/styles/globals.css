@@ -194,73 +194,81 @@ html {
   color: transparent;
 }
 
-/* The "AF" stamp look, shared by the .af-stamp badge and the checked completion tick,
-   so every concept inherits stamped ticks. Colours and blend come from the theme. */
-.af-stamp,
-[data-slot='checkbox'][data-variant='tick'][data-state='checked']::before {
-  box-sizing: border-box;
-  display: grid;
-  place-items: center;
-  border: 1.5px solid currentColor;
-  border-radius: 3px;
-  color: var(--c-accent, currentColor);
-  font: 800 11px/1 var(--c-font, inherit);
-  letter-spacing: 0.02em;
-  mix-blend-mode: var(--c-stamp-blend, normal);
-  pointer-events: none;
-  user-select: none;
-}
-
-.af-stamp {
-  display: inline-grid;
-  min-width: 30px;
-  height: 20px;
-  padding: 0 4px;
-  transform: rotate(-7deg);
-}
-
+/* Completion ticks and read-only done marks: dashed box when open,
+   sage-accent check drawn in when done, and struck-through item text. */
 :root:root [data-slot='checkbox'][data-variant='tick'] {
-  position: relative;
-  overflow: visible;
   background: transparent;
   border: 1px dashed var(--c-line-strong, currentColor);
 }
 
 :root:root [data-slot='checkbox'][data-variant='tick'][data-state='checked'] {
   background: transparent;
-  border-color: transparent;
+  border: 1px solid var(--c-accent, currentColor);
   color: var(--c-accent, currentColor);
 }
 
-[data-slot='checkbox'][data-variant='tick'][data-state='checked'] [data-slot='checkbox-indicator'] svg {
-  display: none;
+[data-slot='checkbox'][data-variant='tick'][data-state='checked'] [data-slot='checkbox-indicator'] path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: tick-draw 220ms var(--c-ease, ease-out) both;
 }
 
-[data-slot='checkbox'][data-variant='tick'][data-state='checked']::before {
-  content: 'AF';
-  content: 'AF' / '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: calc(100% + 8px);
-  height: calc(100% + 4px);
-  transform: translate(-50%, -50%) rotate(-7deg);
-  animation: af-stamp-in 200ms var(--c-ease, ease-out) both;
-}
-
-@keyframes af-stamp-in {
+@keyframes tick-draw {
   from {
-    transform: translate(-50%, -50%) rotate(-14deg) scale(1.5);
-    opacity: 0;
+    stroke-dashoffset: 1;
   }
   to {
-    transform: translate(-50%, -50%) rotate(-7deg) scale(1);
-    opacity: 1;
+    stroke-dashoffset: 0;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-slot='checkbox'][data-variant='tick'][data-state='checked']::before {
+  [data-slot='checkbox'][data-variant='tick'][data-state='checked'] [data-slot='checkbox-indicator'] path {
     animation: none;
   }
+}
+
+.done-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  color: var(--c-accent, currentColor);
+  pointer-events: none;
+  user-select: none;
+}
+
+.done-mark svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
+
+.is-done-text {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+  color: var(--muted-foreground);
+  opacity: 0.75;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .is-done-text {
+    transition: color 160ms, opacity 160ms;
+  }
+}
+
+/* Enters for toasts, skeleton reveals and empty states; used through motion-safe utilities. */
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes reveal-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes empty-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
 }

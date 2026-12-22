@@ -2,6 +2,11 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { FileText, Maximize2, SlidersHorizontal, X } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Checkbox } from '../../components/ui/checkbox';
+import { EmptyState } from '../../components/ui/empty-state';
+import { HoldButton } from '../../components/ui/hold-button';
+import { Reveal } from '../../components/ui/reveal';
+import { useToast } from '../../components/ui/toast';
+import { Input } from '../../components/ui/input';
 import { SegmentedControl } from '../../components/SegmentedControl';
 import { cn } from 'cn';
 import { useSession } from '../../app/session';
@@ -9,12 +14,15 @@ import { tintStyle, toneColor } from '../../data/tones';
 import { db, type TaskPageRow, type TaskPropertyOption, type TaskPropertyRow } from '../../data/db';
 import type { TaskCommandResult } from './command';
 import { CommandBar } from './CommandBar';
+import { archiveDueTasks, listArchivedPages, restoreTask } from './archive';
 import { formatDateValue } from './dateValue';
 import { FilterPanel } from './FilterPanel';
 import { OptionMark, OptionMenu, type MenuSection } from './OptionMenu';
 import { PageDetail } from './PageDetail';
 import { PropertyPanel } from './PropertyPanel';
 import { safeUrl } from './sanitize';
+import { SectionTrack, type TrackEntry } from './SectionTrack';
+import { taskProgress } from './sections';
 import {
   createPage,
   deletePage,
@@ -38,6 +46,13 @@ const viewOptions: { id: View; label: string }[] = [
   { id: 'console', label: 'Console' },
   { id: 'table', label: 'Table' },
 ];
+type Scope = 'active' | 'archived';
+const scopeOptions: { id: Scope; label: string }[] = [
+  { id: 'active', label: 'Active' },
+  { id: 'archived', label: 'Archived' },
+];
+const archivedOn = (stamp: number | null | undefined) =>
+  new Date(stamp ?? 0).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta' });
 type MenuState = { anchor: HTMLElement; pageId: string; propertyIds: string[]; withOpen: boolean };
 
 const viewStorageKey = 'af.tasks.view';
@@ -110,6 +125,8 @@ const saveFilters = (filters: readonly PropertyFilter[]) => {
  */
 export function TasksScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 'split' }) {
   const { revision, requestSync } = useSession();
+  const { toast } = useToast();
+  const [loaded, setLoaded] = useState(false);
 
   const [properties, setProperties] = useState<TaskPropertyRow[]>([]);
   const [pages, setPages] = useState<TaskPageRow[]>([]);
@@ -120,13 +137,36 @@ export function TasksScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 'spli
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
   const [view, setView] = useState<View>(loadView);
   const [menu, setMenu] = useState<MenuState | null>(null);
+  const [scope, setScope] = useState<Scope>('active');
+  const [archived, setArchived] = useState<TaskPageRow[]>([]);
+  const [archiveQuery, setArchiveQuery] = useState('');
+  const [tracks, setTracks] = useState<Record<string, TrackEntry[]>>({});
 
   const reload = useCallback(async () => {
     await seedDefaultProperties();
     await prepareTaskData();
     setProperties(await listProperties());
     setPages(await listPages());
+    setLoaded(true);
   }, []);
+
+  useEffect(() => {
+    let live = true;
+    void listArchivedPages().then((rows) => live && setArchived(rows));
+    return () => {
+      live = false;
+    };
+  }, [pages, revision]);
+
+  useEffect(() => {
+    let live = true;
+    void Promise.all(pages.map(async (page) => [page.id, await taskProgress(page.id)] as const)).then((entries) => {
+      if (live) setTracks(Object.fromEntries(entries.filter(([, progress]) => progress.length > 0)));
+    });
+    return () => {
+      live = false;
+    };
+  }, [pages, revision]);
 
   useEffect(() => {
     void reload();
@@ -204,6 +244,30 @@ export function TasksScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 'spli
         />
       </div>
 
+      <div className="mb-3.5">
+        <SegmentedControl label="Show tasks" options={scopeOptions} value={scope} onChange={setScope} />
+      </div>
+
+      {scope === 'archived' ? (
+        <ArchivedList
+          rows={archived}
+          query={archiveQuery}
+          onQuery={setArchiveQuery}
+          onRestore={(id) => void commit(() => restoreTask(id))}
+          onArchiveNow={() =>
+            void commit(async () => {
+              const moved = await archiveDueTasks();
+              toast({
+                text:
+                  moved === 0
+                    ? 'Nothing to archive yet. Done tasks move after their evaluation month closes.'
+                    : `Archived ${moved} ${moved === 1 ? 'task' : 'tasks'}.`,
+              });
+            })
+          }
+        />
+      ) : (
+      <>
       <div className="tsk__bar">
         <Button variant="raised" onClick={() => setShowFilters(true)}>
           <SlidersHorizontal size={16} aria-hidden />
@@ -224,6 +288,7 @@ export function TasksScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 'spli
         onOpen={(id) => setOpenPage({ id, mode: 'peek' })}
       />
 
+      <Reveal loading={!loaded} rows={5}>
       {pages.length === 0 ? (
         <p className="text-[13px] text-muted-foreground">No pages yet. Type a title above to add one.</p>
       ) : view === 'console' ? (
@@ -289,6 +354,11 @@ export function TasksScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 'spli
                         </button>
                       </span>
                     </div>
+                    {tracks[page.id] && (
+                      <div className="mt-1.5 pl-6">
+                        <SectionTrack progress={tracks[page.id]!} compact />
+                      </div>
+                    )}
                   </td>
 
                   {properties.map((property) => (
@@ -319,6 +389,10 @@ export function TasksScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 'spli
             </tbody>
           </table>
         </div>
+      )}
+      </Reveal>
+
+      </>
       )}
 
       {menu && menuPage && (
@@ -377,6 +451,80 @@ export function TasksScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 'spli
         />
       )}
     </div>
+  );
+}
+
+function ArchivedList({
+  rows,
+  query,
+  onQuery,
+  onRestore,
+  onArchiveNow,
+}: {
+  rows: TaskPageRow[];
+  query: string;
+  onQuery: (query: string) => void;
+  onRestore: (id: string) => void;
+  onArchiveNow: () => void;
+}) {
+  const needle = query.trim().toLowerCase();
+  const shown = needle ? rows.filter((row) => row.title.toLowerCase().includes(needle)) : rows;
+  return (
+    <>
+      <div className="mb-3.5 flex flex-wrap items-center gap-2">
+        <Input
+          aria-label="Search archived tasks"
+          placeholder="Search archived tasks"
+          className="max-w-xs"
+          value={query}
+          onChange={(event) => onQuery(event.target.value)}
+        />
+        <span className="page__spacer" />
+        <HoldButton action="archive done tasks now" size="sm" onConfirm={onArchiveNow} />
+      </div>
+      {shown.length === 0 ? (
+        <EmptyState className="text-[13px]">
+          {rows.length === 0
+            ? 'Nothing archived yet. Done tasks move here at the end of each evaluation month.'
+            : 'No archived tasks match.'}
+        </EmptyState>
+      ) : (
+        <div className="tsk__table-wrap surface-3d">
+          <table className="tsk__table">
+            <thead>
+              <tr>
+                <th className="tsk__col-title">Page</th>
+                <th>Archived</th>
+                <th className="tsk__col-actions" />
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((row) => (
+                <tr key={row.id}>
+                  <td className="tsk__col-title">
+                    <span className="af-body">{row.title}</span>
+                  </td>
+                  <td>
+                    <span className="af-mono">Archived {archivedOn(row.archivedAt)}</span>
+                  </td>
+                  <td className="tsk__col-actions">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      aria-label={`Restore ${row.title}`}
+                      onClick={() => onRestore(row.id)}
+                    >
+                      Restore
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
   );
 }
 

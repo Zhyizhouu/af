@@ -36,6 +36,8 @@ import {
   type TaskPageIcon,
   type TaskPageRow,
   type TaskPropertyRow,
+  type TaskSectionRow,
+  type TaskStepRow,
   type TaskPropertyType,
   type TodoItemRow,
 } from './db';
@@ -197,6 +199,16 @@ async function syncCollection<Row extends { updatedAt: number }>(
   });
 }
 
+const idOrNull = (value: unknown): string | null =>
+  typeof value === 'string' && value.trim() ? value.trim() : null;
+
+const idList = (value: unknown): string[] =>
+  Array.isArray(value)
+    ? value.filter((v): v is string => typeof v === 'string' && v !== '').slice(0, LIMITS.sections)
+    : [];
+
+const msOrNull = (value: unknown): number | null => (value ? millis(value) || null : null);
+
 const eventToDocument = (row: CalendarEventRow): DocumentData => ({
   title: row.title,
   notes: row.notes,
@@ -208,6 +220,8 @@ const eventToDocument = (row: CalendarEventRow): DocumentData => ({
   updatedAt: stamp(row.updatedAt),
   deleted: row.deleted,
   reminderMinutes: row.reminderMinutes,
+  taskId: row.taskId ?? null,
+  sectionIds: row.sectionIds ?? [],
 });
 
 const eventFromDocument = (id: string, data: DocumentData): CalendarEventRow => ({
@@ -224,6 +238,8 @@ const eventFromDocument = (id: string, data: DocumentData): CalendarEventRow => 
   // Absent on a document written before this existed, or by the Flutter
   // build, which does not know about reminders at all.
   reminderMinutes: Number(data.reminderMinutes ?? 0),
+  taskId: idOrNull(data.taskId),
+  sectionIds: idList(data.sectionIds),
 });
 
 const sessionToDocument = (row: ProctorSessionRow): DocumentData => ({
@@ -337,9 +353,6 @@ const intIn = (value: unknown, min: number, max: number, fallback: number): numb
   const n = Number(value);
   return Number.isInteger(n) && n >= min && n <= max ? n : fallback;
 };
-
-const idOrNull = (value: unknown): string | null =>
-  typeof value === 'string' && value.trim() ? value.trim() : null;
 
 const goalToDocument = (row: GoalRow): DocumentData => ({
   title: row.title,
@@ -517,6 +530,8 @@ const taskPageToDocument = (row: TaskPageRow): DocumentData => ({
   createdAt: stamp(row.createdAt),
   updatedAt: stamp(row.updatedAt),
   deleted: row.deleted,
+  doneAt: row.doneAt ? stamp(row.doneAt) : null,
+  archivedAt: row.archivedAt ? stamp(row.archivedAt) : null,
 });
 
 const taskPageFromDocument = (id: string, data: DocumentData): TaskPageRow => ({
@@ -531,6 +546,52 @@ const taskPageFromDocument = (id: string, data: DocumentData): TaskPageRow => ({
   // Absent on a page written before the rich-text body existed.
   body: String(data.body ?? ''),
   sortOrder: Number(data.sortOrder ?? 0),
+  createdAt: millis(data.createdAt),
+  updatedAt: millis(data.updatedAt),
+  deleted: Boolean(data.deleted),
+  doneAt: msOrNull(data.doneAt),
+  archivedAt: msOrNull(data.archivedAt),
+});
+
+const taskSectionToDocument = (row: TaskSectionRow): DocumentData => ({
+  taskId: row.taskId,
+  title: row.title,
+  sortOrder: row.sortOrder,
+  createdAt: stamp(row.createdAt),
+  updatedAt: stamp(row.updatedAt),
+  deleted: row.deleted,
+});
+
+const taskSectionFromDocument = (id: string, data: DocumentData): TaskSectionRow => ({
+  id,
+  taskId: String(data.taskId ?? ''),
+  title: text(data.title, LIMITS.label),
+  sortOrder: Number(data.sortOrder ?? 0) || 0,
+  createdAt: millis(data.createdAt),
+  updatedAt: millis(data.updatedAt),
+  deleted: Boolean(data.deleted),
+});
+
+const taskStepToDocument = (row: TaskStepRow): DocumentData => ({
+  taskId: row.taskId,
+  sectionId: row.sectionId,
+  text: row.text,
+  checked: row.checked,
+  doneAt: row.doneAt === null ? null : stamp(row.doneAt),
+  sortOrder: row.sortOrder,
+  createdAt: stamp(row.createdAt),
+  updatedAt: stamp(row.updatedAt),
+  deleted: row.deleted,
+});
+
+const taskStepFromDocument = (id: string, data: DocumentData): TaskStepRow => ({
+  id,
+  taskId: String(data.taskId ?? ''),
+  sectionId: String(data.sectionId ?? ''),
+  text: text(data.text, LIMITS.label),
+  checked: Boolean(data.checked),
+  doneAt: msOrNull(data.doneAt),
+  sortOrder: Number(data.sortOrder ?? 0) || 0,
   createdAt: millis(data.createdAt),
   updatedAt: millis(data.updatedAt),
   deleted: Boolean(data.deleted),
@@ -669,6 +730,12 @@ export async function syncAll(uid: string): Promise<void> {
   );
   await run('taskPages', () =>
     syncCollection(database, uid, 'taskPages', database.taskPages, taskPageToDocument, taskPageFromDocument),
+  );
+  await run('taskSections', () =>
+    syncCollection(database, uid, 'taskSections', database.taskSections, taskSectionToDocument, taskSectionFromDocument),
+  );
+  await run('taskSteps', () =>
+    syncCollection(database, uid, 'taskSteps', database.taskSteps, taskStepToDocument, taskStepFromDocument),
   );
   await run('aiConversations', () =>
     syncCollection(database, uid, 'aiConversations', database.aiConversations, conversationToDocument, conversationFromDocument),

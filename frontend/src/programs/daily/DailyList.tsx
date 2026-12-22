@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Checkbox } from '../../components/ui/checkbox';
+import { CharCount } from '../../components/ui/char-count';
+import { Reveal } from '../../components/ui/reveal';
+import { useSwipeTick } from '../../components/useSwipeTick';
 import { useSession } from '../../app/session';
 import type { ListVersionRow } from '../../data/db';
 import { getDailyCheck, isDayEditable, setDailyNote, toggleDailyItem } from '../../data/dailyChecks';
@@ -19,6 +22,16 @@ export function useJakartaToday(): string {
     return () => window.clearTimeout(id);
   }, [today]);
   return today;
+}
+
+function TickRow({ checked, onChange, children }: { checked: boolean; onChange: (next: boolean) => void; children: ReactNode }) {
+  const { rowProps, fillStyle, dragging } = useSwipeTick(checked, onChange);
+  return (
+    <li {...rowProps} className="flex items-center gap-2.5 border-b border-border py-2 last:border-b-0">
+      {dragging && <span aria-hidden="true" style={fillStyle} />}
+      {children}
+    </li>
+  );
 }
 
 function Notes({ notes }: { notes: string[] }) {
@@ -83,9 +96,12 @@ function DayNote({ day, today, editable, initial }: { day: string; today: string
             }}
             className="w-full min-w-0 resize-y rounded-[4px] border border-input bg-card px-3 py-2 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
           />
-          <p className="mt-2 text-xs text-muted-foreground" aria-live="polite">
-            {status === 'saved' ? 'Saved' : 'Saving'}
-          </p>
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground" aria-live="polite">
+              {status === 'saved' ? 'Saved' : 'Saving'}
+            </p>
+            <CharCount length={text.length} max={LIMITS.note} />
+          </div>
         </>
       ) : (
         <p className="whitespace-pre-wrap text-[13px]">{text || <span className="text-muted-foreground">No notes.</span>}</p>
@@ -108,7 +124,7 @@ export function DailyList({ day, compact = false, onChange }: { day: string; com
     void reload();
   }, [reload, revision]);
 
-  if (!loaded || loaded.day !== day) return null;
+  if (!loaded || loaded.day !== day) return <Reveal loading rows={4}>{null}</Reveal>;
   const { version, editable } = loaded;
   if (!version) {
     return (
@@ -151,7 +167,7 @@ export function DailyList({ day, compact = false, onChange }: { day: string; com
           {section.items.map((item) => {
             const id = `daily-${day}-${item.id}`;
             return (
-              <li key={item.id} className="flex items-center gap-2.5 border-b border-border py-2 last:border-b-0">
+              <TickRow key={item.id} checked={ticked.has(item.id)} onChange={() => editable && void toggle(item.id)}>
                 <Checkbox
                   id={id}
                   variant="tick"
@@ -159,10 +175,10 @@ export function DailyList({ day, compact = false, onChange }: { day: string; com
                   disabled={!editable}
                   onCheckedChange={() => void toggle(item.id)}
                 />
-                <label htmlFor={id} className={`min-w-0 flex-1 text-[13px] ${editable ? 'cursor-pointer' : 'text-muted-foreground'}`}>
+                <label htmlFor={id} className={`min-w-0 flex-1 text-[13px] ${editable ? 'cursor-pointer' : 'text-muted-foreground'} ${ticked.has(item.id) ? 'is-done-text' : ''}`}>
                   {item.label}
                 </label>
-              </li>
+              </TickRow>
             );
           })}
         </ul>
@@ -172,7 +188,7 @@ export function DailyList({ day, compact = false, onChange }: { day: string; com
   });
 
   return (
-    <div className="flex flex-col gap-3.5">
+    <Reveal loading={false} className="flex flex-col gap-3.5">
       <div className="flex items-center gap-3">
         <span className="text-[13px]">
           <span className="af-mono">{done}</span> of <span className="af-mono">{total}</span>
@@ -190,6 +206,6 @@ export function DailyList({ day, compact = false, onChange }: { day: string; com
       </div>
       {compact ? <div>{sections}</div> : sections}
       {!compact && <DayNote key={day} day={day} today={today} editable={editable} initial={loaded.note} />}
-    </div>
+    </Reveal>
   );
 }

@@ -131,7 +131,7 @@ export function HabitsScreen() {
                     onCheckedChange={() => void after(() => toggleHabit(habit.id, today))}
                     aria-label={`${ticked ? 'Untick' : 'Tick'} ${habit.name}`}
                   />
-                  <span className={cn('min-w-0 flex-1 text-sm', ticked && 'text-muted-foreground line-through')}>
+                  <span className={cn('min-w-0 flex-1 text-sm', ticked && 'is-done-text')}>
                     {habit.name}
                   </span>
                   <Button

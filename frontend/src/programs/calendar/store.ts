@@ -86,6 +86,8 @@ export async function saveEvent(input: {
   allDay?: boolean;
   category?: string;
   reminderMinutes?: number;
+  taskId?: string | null;
+  sectionIds?: string[];
 }): Promise<CalendarEventRow> {
   const now = Date.now();
   const existing = input.id ? await db().calendarEvents.get(input.id) : undefined;
@@ -103,6 +105,10 @@ export async function saveEvent(input: {
     deleted: false,
     reminderMinutes: input.reminderMinutes ?? existing?.reminderMinutes ?? 0,
   };
+  const taskId = input.taskId !== undefined ? input.taskId : existing?.taskId;
+  const sectionIds = input.sectionIds ?? existing?.sectionIds;
+  if (taskId !== undefined) row.taskId = taskId;
+  if (sectionIds !== undefined) row.sectionIds = sectionIds;
 
   await db().calendarEvents.put(row);
   return row;

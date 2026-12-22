@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { db, openScope, type TaskPageRow, type TaskPropertyRow } from '../../data/db';
 import { PageDetail } from './PageDetail';
 import { addOption, createPage, listProperties, savePageValue, saveProperty, seedDefaultProperties } from './store';
@@ -11,16 +12,24 @@ beforeEach(async () => {
 
 const noop = () => {};
 
+function Where() {
+  const location = useLocation();
+  return <output data-testid="where">{`${location.pathname}:${JSON.stringify(location.state)}`}</output>;
+}
+
 const detail = (page: TaskPageRow, properties: TaskPropertyRow[] = []) => (
-  <PageDetail
-    page={page}
-    properties={properties}
-    mode="peek"
-    onClose={noop}
-    onFullscreen={noop}
-    onExitFullscreen={noop}
-    onChange={noop}
-  />
+  <MemoryRouter>
+    <PageDetail
+      page={page}
+      properties={properties}
+      mode="peek"
+      onClose={noop}
+      onFullscreen={noop}
+      onExitFullscreen={noop}
+      onChange={noop}
+    />
+    <Where />
+  </MemoryRouter>
 );
 
 const mount = (page: TaskPageRow, properties: TaskPropertyRow[] = []) => render(detail(page, properties));
@@ -308,7 +317,11 @@ describe('PageDetail steps', () => {
         />
       );
     };
-    render(<Live />);
+    render(
+      <MemoryRouter>
+        <Live />
+      </MemoryRouter>,
+    );
 
     await addStep('One');
     await addStep('Two');
@@ -320,5 +333,16 @@ describe('PageDetail steps', () => {
     for (const node of screen.getAllByRole('checkbox', { name: /^Step \d: / })) {
       expect(node).toHaveAttribute('aria-checked', 'true');
     }
+  });
+});
+
+describe('PageDetail sessions', () => {
+  it('Schedule session goes to the calendar with the task preselected', async () => {
+    const page = await createPage('Launch');
+    mount(page);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Schedule session' }));
+
+    expect(screen.getByTestId('where')).toHaveTextContent(`/calendar:{"newSession":{"taskId":"${page.id}"}}`);
   });
 });

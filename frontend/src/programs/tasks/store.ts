@@ -270,7 +270,7 @@ export async function moveOption(propertyId: string, optionId: string, toIndex: 
  *  properties (columns) get explicit reordering; a page's position is fixed
  *  once created. */
 export async function listPages(): Promise<TaskPageRow[]> {
-  const rows = await db().taskPages.filter((row) => !row.deleted).toArray();
+  const rows = await db().taskPages.filter((row) => !row.deleted && !row.archivedAt).toArray();
   // `?? ''` covers a page stored locally before `body` existed — without it,
   // `PageBody.tsx` would seed its editor with the literal string "undefined".
   return rows
@@ -423,16 +423,18 @@ export async function savePageValue(
   await db().transaction('rw', taskPages, taskProperties, todoItems, async () => {
     const page = await taskPages.get(pageId);
     if (!page) return;
+    const property = statusPropertyOf(await taskProperties.toArray());
+    const isStatus = property?.id === propertyId;
+    const option = isStatus ? property.options.find((candidate) => candidate.id === value) : undefined;
+    const isDone = isStatus && statusRole(property, option) === 'done';
+    const now = Date.now();
     await taskPages.put({
       ...page,
       values: { ...page.values, [propertyId]: value },
-      updatedAt: Date.now(),
+      ...(isStatus ? { doneAt: isDone ? now : null } : {}),
+      updatedAt: now,
     });
-    const property = statusPropertyOf(await taskProperties.toArray());
-    if (property?.id !== propertyId) return;
-    const option = property.options.find((candidate) => candidate.id === value);
-    if (statusRole(property, option) !== 'done') return;
-    const now = Date.now();
+    if (!isDone) return;
     const open = await liveTodosOf(pageId).then((rows) => rows.filter((row) => !row.checked));
     if (open.length > 0) {
       await todoItems.bulkPut(open.map((row) => ({ ...row, checked: true, doneAt: now, updatedAt: now })));
@@ -458,10 +460,12 @@ export async function syncTaskStatusFromTodos(taskId: string): Promise<void> {
   const role = checked === todos.length ? 'done' : checked > 0 ? 'doing' : 'todo';
   const option = property.options.find((candidate) => statusRole(property, candidate) === role);
   if (!option || page.values[property.id] === option.id) return;
+  const now = Date.now();
   await db().taskPages.put({
     ...page,
     values: { ...page.values, [property.id]: option.id },
-    updatedAt: Date.now(),
+    doneAt: role === 'done' ? now : null,
+    updatedAt: now,
   });
 }
 

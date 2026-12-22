@@ -98,7 +98,7 @@ export async function readAgenda(): Promise<AgendaEntry[]> {
     db().calendarEvents.filter((row) => !row.deleted).toArray(),
     db().proctorSessions.filter((row) => !row.deleted).toArray(),
     db().taskProperties.filter((row) => !row.deleted).toArray(),
-    db().taskPages.filter((row) => !row.deleted).toArray(),
+    db().taskPages.filter((row) => !row.deleted && !row.archivedAt).toArray(),
   ]);
 
   const dateProperties = properties.filter((property) => property.type === 'date');

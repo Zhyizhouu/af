@@ -5,6 +5,7 @@ import { DashboardScreen } from './DashboardScreen';
 
 let mobile = false;
 vi.mock('../../hooks/use-mobile', () => ({ useIsMobile: () => mobile }));
+vi.mock('./focus/FocusBar', () => ({ FocusBar: () => null }));
 vi.mock('./phone/PhoneTiles', () => ({ PhoneTiles: () => <div>phone tiles</div> }));
 vi.mock('./desk/DeskView', () => ({ default: () => <div>desk</div> }));
 vi.mock('./AgendaContext', () => ({

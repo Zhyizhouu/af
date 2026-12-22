@@ -12,6 +12,7 @@ import { db, defaultSettings, localScope, openScope, type SettingsRow } from '..
 import { readDashboardLayout } from '../programs/dashboard/layout';
 import { syncAll } from '../data/sync';
 import { ensureSeeds } from '../data/lists';
+import { archiveDueTasks } from '../programs/tasks/archive';
 import { createSyncQueue } from './syncQueue';
 import { cachedAdmin, isAdmin, signOutNow, watchAuth, type User } from '../data/firebase';
 import { applyThemeConcept } from '../concepts';
@@ -186,6 +187,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
                 .then(() => uid.current === next.uid && setRevision((n) => n + 1))
                 .catch(console.error);
             void seed(cached);
+            void archiveDueTasks()
+              .then((moved) => moved > 0 && uid.current === next.uid && setRevision((n) => n + 1))
+              .catch(console.error);
             void isAdmin()
               .then((fresh) => {
                 if (uid.current !== next.uid || fresh === cached) return;

@@ -2,6 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { useSession } from '../../app/session';
 import { Button } from '../../components/ui/button';
+import { CharCount } from '../../components/ui/char-count';
+import { HoldButton } from '../../components/ui/hold-button';
+import { useToast } from '../../components/ui/toast';
 import {
   Dialog,
   DialogContent,
@@ -47,6 +50,7 @@ const panel = 'rounded-md border border-border bg-card p-5';
 
 export function EvaluationDetail({ kind, start, end, today, firstDay, onBack }: Props) {
   const { revision, requestSync } = useSession();
+  const { toast } = useToast();
   const id = evaluationId(kind, end);
   const draftKey = `af.evalDraft:${id}`;
   const [saved, setSaved] = useState<EvaluationRow | undefined>();
@@ -108,8 +112,12 @@ export function EvaluationDetail({ kind, start, end, today, firstDay, onBack }: 
       if (row && row.savedAt > 0) {
         setConfirming(false);
         setNotice('Already saved on another device.');
+        toast({ text: 'Already saved on another device.' });
         await load();
-      } else setSaveError('Could not save. Try again.');
+      } else {
+        setSaveError('Could not save. Try again.');
+        toast({ text: 'Could not save. Try again.', tone: 'error' });
+      }
     } finally {
       setBusy(false);
     }
@@ -169,6 +177,7 @@ export function EvaluationDetail({ kind, start, end, today, firstDay, onBack }: 
                     onChange={(e) => edit(i, e.target.value)}
                     className="w-full resize-y rounded-[4px] border border-input bg-card px-3 py-2 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
                   />
+                  <CharCount length={(answers[i] ?? '').length} max={LIMITS.answer} className="self-end" />
                 </div>
               ))}
               <div>
@@ -195,9 +204,7 @@ export function EvaluationDetail({ kind, start, end, today, firstDay, onBack }: 
             <Button variant="ghost" onClick={() => setConfirming(false)}>
               Keep writing
             </Button>
-            <Button disabled={busy} onClick={() => void save()}>
-              Save and lock
-            </Button>
+            <HoldButton action="save and lock" variant="default" disabled={busy} onConfirm={() => void save()} />
           </DialogFooter>
         </DialogContent>
       </Dialog>
