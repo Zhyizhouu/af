@@ -53,8 +53,9 @@ export function TodayWidget() {
               const isPast = entryEnd(entry) < now.getTime();
               const isNow = !entry.allDay && entry.start <= now && now.getTime() < entryEnd(entry);
               const isNext = index === nextIndex;
+              const isDone = entry.kind === 'event' && entry.finished;
               return (
-                <tr key={entry.id} className={cn(isPast && 'is-past', isNow && 'is-now')}>
+                <tr key={entry.id} className={cn((isPast || isDone) && 'is-past', isNow && !isDone && 'is-now')}>
                   <td className="today-sheet__time">{entry.allDay ? 'all day' : jakartaClock(Math.max(entry.start.getTime(), startOfDay))}</td>
                   <td>
                     <span
@@ -66,8 +67,8 @@ export function TodayWidget() {
                     {entry.subtitle && <span className="today-sheet__sub">{entry.subtitle}</span>}
                   </td>
                   <td className="today-sheet__mark">
-                    {isPast ? (
-                      <DoneMark label="Ended" />
+                    {isPast || isDone ? (
+                      <DoneMark label={isDone ? 'Done' : 'Ended'} />
                     ) : isNow ? (
                       <span className="today-sheet__now">Now</span>
                     ) : isNext ? (

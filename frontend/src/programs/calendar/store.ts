@@ -1,4 +1,5 @@
 import { db, type CalendarEventRow } from '../../data/db';
+import { eventDeleted, eventSaved, gymTables } from '../../data/gym';
 
 /** Midnight on the same day — the key entries are bucketed by. */
 export const dayKey = (value: Date): Date =>
@@ -97,36 +98,43 @@ export async function saveEvent(input: {
   reminderMinutes?: number;
   taskId?: string | null;
   sectionIds?: string[];
+  workout?: string | null;
 }): Promise<CalendarEventRow> {
-  const now = Date.now();
-  const existing = input.id ? await db().calendarEvents.get(input.id) : undefined;
+  return db().transaction('rw', gymTables(), async () => {
+    const now = Date.now();
+    const existing = input.id ? await db().calendarEvents.get(input.id) : undefined;
 
-  const row: CalendarEventRow = {
-    id: input.id ?? crypto.randomUUID(),
-    title: input.title,
-    notes: input.notes ?? '',
-    start: input.start.getTime(),
-    end: input.end.getTime(),
-    allDay: input.allDay ?? false,
-    category: input.category ?? 'other',
-    createdAt: existing?.createdAt ?? now,
-    updatedAt: now,
-    deleted: false,
-    reminderMinutes: input.reminderMinutes ?? existing?.reminderMinutes ?? 0,
-  };
-  const taskId = input.taskId !== undefined ? input.taskId : existing?.taskId;
-  const sectionIds = input.sectionIds ?? existing?.sectionIds;
-  if (taskId !== undefined) row.taskId = taskId;
-  if (sectionIds !== undefined) row.sectionIds = sectionIds;
+    const row: CalendarEventRow = {
+      id: input.id ?? crypto.randomUUID(),
+      title: input.title,
+      notes: input.notes ?? '',
+      start: input.start.getTime(),
+      end: input.end.getTime(),
+      allDay: input.allDay ?? false,
+      category: input.category ?? 'other',
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+      deleted: false,
+      reminderMinutes: input.reminderMinutes ?? existing?.reminderMinutes ?? 0,
+    };
+    const taskId = input.taskId !== undefined ? input.taskId : existing?.taskId;
+    const sectionIds = input.sectionIds ?? existing?.sectionIds;
+    if (taskId !== undefined) row.taskId = taskId;
+    if (sectionIds !== undefined) row.sectionIds = sectionIds;
 
-  await db().calendarEvents.put(row);
-  return row;
+    await db().calendarEvents.put(row);
+    await eventSaved(row, existing, input.workout);
+    return row;
+  });
 }
 
 export async function deleteEvent(id: string): Promise<void> {
-  const existing = await db().calendarEvents.get(id);
-  if (!existing || existing.deleted) return;
-  await db().calendarEvents.put({ ...existing, deleted: true, updatedAt: Date.now() });
+  await db().transaction('rw', gymTables(), async () => {
+    const existing = await db().calendarEvents.get(id);
+    if (!existing || existing.deleted) return;
+    await db().calendarEvents.put({ ...existing, deleted: true, updatedAt: Date.now() });
+    await eventDeleted(id);
+  });
 }
 
 /**

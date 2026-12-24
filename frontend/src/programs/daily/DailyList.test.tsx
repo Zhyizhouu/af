@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { openScope } from '../../data/db';
+import { db, openScope } from '../../data/db';
 import { ensureSeeds } from '../../data/lists';
 import { getDailyCheck } from '../../data/dailyChecks';
 import { addDaysToKey, jakartaDayKey } from '../habits/time';
@@ -52,5 +52,12 @@ describe('DailyList', () => {
     fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'good day' } });
     await waitFor(async () => expect((await getDailyCheck(today))?.note).toBe('good day'), { timeout: 2000 });
     expect(screen.getByText('Saved')).toBeInTheDocument();
+  });
+
+  it('labels a marked day', async () => {
+    await db().dayTypes.put({ id: 'holiday', name: 'Holiday', toneIndex: 1, sortOrder: 1, createdAt: 1, updatedAt: 1, deleted: false });
+    await db().dayRanges.put({ id: 'r', typeId: 'holiday', start: today, end: today, createdAt: 1, updatedAt: 1, deleted: false });
+    mount(today);
+    expect(await screen.findByText(/^Holiday, until /)).toBeInTheDocument();
   });
 });

@@ -10,6 +10,7 @@ import {
   type WorkKind,
 } from '../../../data/ledger';
 import { formatDuration } from '../../../data/format';
+import { todoIdOf } from '../../../data/limits';
 import { NOMINAL_MS, todoInstant, todoInstantOrNull } from '../../../data/overlap';
 import { addDaysToKey, dayFromKey, jakartaClock, jakartaDayKey, jakartaOffsetMs, weekdayShort, weekStartKey } from '../../habits/time';
 import type {
@@ -72,13 +73,21 @@ export function countMissed(todos: readonly TodoItemRow[], fromDayKey: string, a
 
 const hours = (minutes: number) => Math.round((minutes / 60) * 100) / 100;
 
+/** Today's to-dos without the ones whose workout already has its own event on the agenda. */
+function todosBesideEvents({ agenda, todosToday }: DeskInputs): TodoItemRow[] {
+  const linked = new Set(agenda.flatMap((entry) => (entry.workoutId ? [todoIdOf(entry.workoutId)] : [])));
+  return todosToday.filter((todo) => !linked.has(todo.id));
+}
+
 function buildRows(inputs: DeskInputs, dayKey: string): DeskRow[] {
-  const { now, agenda, todosToday, ledger } = inputs;
+  const { now, agenda, ledger } = inputs;
   const rows: DeskRow[] = [];
+  const checked = new Set<string>();
   for (const entry of agenda) {
     if (entry.allDay || (entry.kind !== 'event' && entry.kind !== 'session')) continue;
     if (jakartaDayKey(entry.start) !== dayKey) continue;
     const { end } = entrySpan(entry, ledger);
+    if (entry.kind === 'event' && entry.finished) checked.add(entry.id);
     rows.push({
       id: entry.id,
       source: entry.kind,
@@ -91,9 +100,8 @@ function buildRows(inputs: DeskInputs, dayKey: string): DeskRow[] {
       overlapsPrevious: false,
     });
   }
-  const checked = new Set<string>();
   const missed = new Set<string>();
-  for (const todo of todosToday) {
+  for (const todo of todosBesideEvents(inputs)) {
     if (todo.deleted || todo.day !== dayKey || !todo.time) continue;
     const start = todoInstant(dayKey, todo.time);
     if (todo.checked) checked.add(todo.id);
@@ -118,7 +126,7 @@ function buildRows(inputs: DeskInputs, dayKey: string): DeskRow[] {
   for (const row of rows) {
     const ended = row.end.getTime() <= t;
     let status: RowStatus;
-    if (row.source === 'todo' && checked.has(row.id)) status = 'done';
+    if (checked.has(row.id)) status = 'done';
     else if (row.source === 'todo' ? missed.has(row.id) : ended) status = row.source === 'todo' ? 'missed' : 'ended';
     else if (row.start.getTime() <= t) status = 'now';
     else if (!nextTaken) {
@@ -211,7 +219,7 @@ export function buildDeskModel(inputs: DeskInputs): DeskModel {
   const todos = buildTodos(inputs, dayKey);
   const { habits, dayLabels } = buildHabits(inputs, dayKey);
   const ledger = buildLedger(inputs);
-  const plan = planForDay(inputs.agenda, inputs.todosToday, dayKey, now, inputs.ledger);
+  const plan = planForDay(inputs.agenda, todosBesideEvents(inputs), dayKey, now, inputs.ledger);
 
   const monday = weekStartKey(dayKey);
   const mon = dayFromKey(monday);

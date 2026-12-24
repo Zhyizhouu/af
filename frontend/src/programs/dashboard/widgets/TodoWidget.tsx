@@ -8,8 +8,10 @@ import { Checkbox } from '../../../components/ui/checkbox';
 import { HoldButton } from '../../../components/ui/hold-button';
 import { useSession } from '../../../app/session';
 import type { TodoItemRow } from '../../../data/db';
+import { workoutIdOf } from '../../../data/gym';
 import { addDaysToKey, jakartaDayKey } from '../../habits/time';
 import { addTodo, deleteTodo, dragIndexes, listTodosInRange, orderForDisplay, tickAllTodos, toggleTodo } from '../../todo/store';
+import { WorkoutLink } from '../../todo/TodoParts';
 import { useTodoDrag } from '../../todo/useTodoDrag';
 
 /** Today's open items with an add box, and tomorrow's faded underneath. Items
@@ -49,6 +51,7 @@ export function TodoWidget() {
   const open = (day: string) => orderForDisplay(items.filter((item) => item.day === day && !item.checked));
   const todays = open(today);
   const tomorrows = open(tomorrow);
+  const tickable = todays.filter((item) => !workoutIdOf(item.id)).length;
 
   const list = (rows: TodoItemRow[]) => {
     const indexes = dragIndexes(rows);
@@ -65,6 +68,7 @@ export function TodoWidget() {
                 className="inset-field size-[18px] rounded-[5px]"
               />
               <span className={cn('min-w-0 flex-1 truncate text-sm', item.checked && 'is-done-text')}>{item.text}</span>
+              <WorkoutLink todo={item} />
               <Button
                 variant="ghost"
                 size="icon-xs"
@@ -90,7 +94,18 @@ export function TodoWidget() {
       </div>
 
       <section data-todo-day={today} className={cn('flex flex-col gap-2.5 rounded-lg', drag.over(today))}>
-        <h3 className="m-0 text-xs font-medium text-muted-foreground">Today</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="m-0 text-xs font-medium text-muted-foreground">Today</h3>
+          {tickable >= 2 && (
+            <HoldButton
+              key={today}
+              action={`tick all ${tickable}`}
+              size="sm"
+              variant="outline"
+              onConfirm={() => void after(() => tickAllTodos(today))}
+            />
+          )}
+        </div>
         <div className="flex gap-2">
           <Input
             className="inset-field flex-1"
@@ -111,15 +126,6 @@ export function TodoWidget() {
           </p>
         ) : (
           list(todays)
-        )}
-        {todays.length >= 2 && (
-          <HoldButton
-            key={today}
-            action={`tick all ${todays.length}`}
-            size="sm"
-            variant="outline"
-            onConfirm={() => void after(() => tickAllTodos(today))}
-          />
         )}
       </section>
 

@@ -1,4 +1,5 @@
 import { db, type TodoItemRow } from '../../data/db';
+import { gymTables, todoChanged, todoDeleted, workoutIdOf } from '../../data/gym';
 import { jakartaDayKey } from '../habits/time';
 import { normalizeTime } from '../../data/todoTime';
 import { liveTodosOf, syncTaskStatusFromTodos } from '../tasks/store';
@@ -75,19 +76,23 @@ export async function addTodo(
 
 /** Checks an item off (archiving it) or restores it, stamping `doneAt`. */
 export async function toggleTodo(id: string): Promise<void> {
-  const existing = await db().todoItems.get(id);
-  if (!existing) return;
-  const now = Date.now();
-  const checked = !existing.checked;
-  await db().todoItems.put({ ...existing, checked, doneAt: checked ? now : null, updatedAt: now });
-  if (existing.taskId) await syncTaskStatusFromTodos(existing.taskId);
+  const existing = await db().transaction('rw', gymTables(), async () => {
+    const row = await db().todoItems.get(id);
+    if (!row) return;
+    const now = Date.now();
+    const checked = !row.checked;
+    await db().todoItems.put({ ...row, checked, doneAt: checked ? now : null, updatedAt: now });
+    await todoChanged(id);
+    return row;
+  });
+  if (existing?.taskId) await syncTaskStatusFromTodos(existing.taskId);
 }
 
-/** Checks off every open item of one day. */
+/** Checks off every open item of one day, leaving workouts to be done one by one. */
 export async function tickAllTodos(day: string): Promise<void> {
   const table = db().todoItems;
   const open = await db().transaction('rw', table, async () => {
-    const rows = (await listTodosForDay(day)).filter((row) => !row.checked);
+    const rows = (await listTodosForDay(day)).filter((row) => !row.checked && !workoutIdOf(row.id));
     const now = Date.now();
     if (rows.length > 0) await table.bulkPut(rows.map((row) => ({ ...row, checked: true, doneAt: now, updatedAt: now })));
     return rows;
@@ -99,19 +104,26 @@ export async function tickAllTodos(day: string): Promise<void> {
 
 /** Sets or clears (null) an item's time. Invalid times clear it. */
 export async function setTodoTime(id: string, time: string | null): Promise<void> {
-  const existing = await db().todoItems.get(id);
-  if (!existing || existing.deleted) return;
-  const next = normalizeTime(time);
-  if ((existing.time ?? null) === next) return;
-  await db().todoItems.put({ ...existing, time: next, updatedAt: Date.now() });
+  await db().transaction('rw', gymTables(), async () => {
+    const existing = await db().todoItems.get(id);
+    if (!existing || existing.deleted) return;
+    const next = normalizeTime(time);
+    if ((existing.time ?? null) === next) return;
+    await db().todoItems.put({ ...existing, time: next, updatedAt: Date.now() });
+    await todoChanged(id);
+  });
 }
 
 /** Tombstones an item rather than removing the row, so the delete syncs. */
 export async function deleteTodo(id: string): Promise<void> {
-  const existing = await db().todoItems.get(id);
-  if (!existing || existing.deleted) return;
-  await db().todoItems.put({ ...existing, deleted: true, updatedAt: Date.now() });
-  if (existing.taskId) await syncTaskStatusFromTodos(existing.taskId);
+  const existing = await db().transaction('rw', gymTables(), async () => {
+    const row = await db().todoItems.get(id);
+    if (!row || row.deleted) return;
+    await db().todoItems.put({ ...row, deleted: true, updatedAt: Date.now() });
+    await todoDeleted(id);
+    return row;
+  });
+  if (existing?.taskId) await syncTaskStatusFromTodos(existing.taskId);
 }
 
 /**
@@ -126,12 +138,15 @@ export async function deleteTodo(id: string): Promise<void> {
  */
 export async function moveTodo(id: string, toDay: string, toIndex: number): Promise<void> {
   const table = db().todoItems;
-  await db().transaction('rw', table, async () => {
+  await db().transaction('rw', gymTables(), async () => {
     const item = await table.get(id);
     if (!item || item.deleted || item.checked) return;
 
     if (item.time) {
-      if (item.day !== toDay) await table.put({ ...item, day: toDay, updatedAt: Date.now() });
+      if (item.day !== toDay) {
+        await table.put({ ...item, day: toDay, updatedAt: Date.now() });
+        await todoChanged(id);
+      }
       return;
     }
 
@@ -152,6 +167,7 @@ export async function moveTodo(id: string, toDay: string, toIndex: number): Prom
       });
     }
     if (changed.length > 0) await table.bulkPut(changed);
+    await todoChanged(id);
   });
 }
 

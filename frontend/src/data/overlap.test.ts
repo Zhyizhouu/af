@@ -127,3 +127,15 @@ describe('readEntriesForDays', () => {
     expect(await readEntriesForDays('2026-03-11', '2026-03-11')).toEqual([]);
   });
 });
+
+describe('findOverlaps with workouts', () => {
+  it('skips the event of its own workout but keeps any other at that time', () => {
+    const own = { ...entryFromEvent(event('own', at(day, '10:00'), at(day, '11:00'))), workoutId: 'w1' };
+    const other = entryFromEvent(event('other', at(day, '09:30'), at(day, '10:30')));
+    const linked = todo('workout-w1', '10:00');
+
+    expect(findOverlaps([linked], [own]).size).toBe(0);
+    expect(findOverlaps([linked], [own, other]).get('workout-w1')!.map((entry) => entry.id)).toEqual(['other']);
+    expect(findOverlaps([todo('plain', '10:00')], [own]).get('plain')).toHaveLength(1);
+  });
+});

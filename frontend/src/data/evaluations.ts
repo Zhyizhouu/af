@@ -1,5 +1,6 @@
 import { db, type EvaluationRow } from './db';
 import { loadDailyRange, scoreOf, type DailyRangeEntry, type DayScore } from './dailyChecks';
+import { gymRecap } from './gymRecap';
 import { LIMITS } from './limits';
 import {
   dueKinds,
@@ -8,7 +9,7 @@ import {
   rangeFor,
   type EvaluationKind,
 } from './periods';
-import { addDaysToKey, dayFromKey } from '../programs/habits/time';
+import { addDaysToKey, dayFromKey, jakartaDayKey } from '../programs/habits/time';
 
 export async function listEvaluations(): Promise<EvaluationRow[]> {
   const rows = await db().evaluations.filter((row) => !row.deleted).toArray();
@@ -31,11 +32,12 @@ export async function saveEvaluation(input: {
   const id = evaluationId(input.kind, input.end);
   const prompts = input.prompts.slice(0, LIMITS.prompts).map((p) => p.slice(0, LIMITS.answer));
   const answers = input.answers.slice(0, LIMITS.prompts).map((a) => a.slice(0, LIMITS.answer));
+  const gym = await gymRecap(input.start, input.end, jakartaDayKey());
   return db().transaction('rw', db().evaluations, async () => {
     const existing = await db().evaluations.get(id);
     if (existing && !existing.deleted && existing.savedAt > 0) throw new Error('That evaluation is already saved.');
     const now = Date.now();
-    const row: EvaluationRow = { ...input, prompts, answers, id, savedAt: now, updatedAt: now, deleted: false };
+    const row: EvaluationRow = { ...input, prompts, answers, gym, id, savedAt: now, updatedAt: now, deleted: false };
     await db().evaluations.put(row);
     return row;
   });
@@ -110,6 +112,14 @@ function bucket(
     }
   }
   return bar;
+}
+
+/** The first day whose type may still change: a saved evaluation covering today locks it through that period's end. */
+export function firstOpenDay(today: string, saved: EvaluationRow[]): string {
+  const locked = saved
+    .filter((e) => !e.deleted && e.savedAt > 0 && e.start <= today && today <= e.end)
+    .reduce((last, e) => (e.end > last ? e.end : last), '');
+  return locked ? addDaysToKey(locked, 1) : today;
 }
 
 /**

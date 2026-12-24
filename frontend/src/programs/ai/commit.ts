@@ -1,4 +1,5 @@
 import { db } from '../../data/db';
+import { gymTables } from '../../data/gym';
 import { keptOf, type AiMessage } from './message';
 import { proposalKinds } from './proposals';
 
@@ -23,7 +24,7 @@ export async function commitTurn(message: AiMessage): Promise<void> {
   const database = db();
   await database.transaction(
     'rw',
-    [database.proctorSessions, database.checklistItems, database.calendarEvents, database.habitDays],
+    [database.proctorSessions, database.checklistItems, database.habitDays, ...gymTables()],
     async () => {
       for (const kind of proposalKinds) {
         for (const item of keptOf(message, kind)) {

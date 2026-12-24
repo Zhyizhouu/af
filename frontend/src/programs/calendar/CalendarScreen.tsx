@@ -4,13 +4,17 @@ import { useLocation } from 'react-router-dom';
 import { cn } from 'cn';
 import { Button } from '../../components/ui/button';
 import { DoneMark } from '../../components/ui/done-mark';
+import { EMPTY_WORKOUT, listRoutines, todoIdOf, workoutForEvent } from '../../data/gym';
 import { DateToolbar } from '../../components/DateToolbar';
 import { useSession } from '../../app/session';
 import { readAgenda, type AgendaEntry } from '../../data/agenda';
-import { db } from '../../data/db';
+import { db, type DayRangeRow, type DayTypeRow } from '../../data/db';
+import { loadDayData, typeIdAt } from '../../data/dayTypes';
+import { useJakartaToday } from '../daily/DailyList';
+import { DayRangeDialog } from './DayRangeDialog';
 import { clock, dayStamp } from '../../data/format';
 import { entryEnd, findOverlaps, todoInstant } from '../../data/overlap';
-import { hexToRgba, toneText } from '../../data/tones';
+import { hexToRgba, toneColor, toneText } from '../../data/tones';
 import { useIsMobile } from '../../hooks/use-mobile';
 import { dayFromKey, keyFromDay, weekdayShortMonFirst } from '../habits/time';
 import { listTodosInRange, toggleTodo, withSteps, type TodoWithStep } from '../todo/store';
@@ -62,7 +66,11 @@ import './calendar.css';
  * are committed to, not everything one program happens to store.
  */
 export function CalendarScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 'split' }) {
-  const { revision, requestSync } = useSession();
+  const { revision, requestSync, admin } = useSession();
+  const today = useJakartaToday();
+  const [dayData, setDayData] = useState<{ types: DayTypeRow[]; ranges: DayRangeRow[] }>({ types: [], ranges: [] });
+  const [dayTick, setDayTick] = useState(0);
+  const [settingDays, setSettingDays] = useState(false);
   const phone = useIsMobile();
   const narrow = phone || paneWidth === 'split';
 
@@ -86,7 +94,10 @@ export function CalendarScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 's
     start: Date;
     taskId?: string | null;
     sectionIds?: string[];
+    workout?: string | null;
+    workoutLocked?: boolean;
   } | null>(null);
+  const [routines, setRoutines] = useState<{ id: string; name: string }[]>([]);
   const [tasks, setTasks] = useState<{ id: string; title: string }[]>([]);
   const sessionHandled = useRef(false);
   const [viewing, setViewing] = useState<AgendaEntry | null>(null);
@@ -106,9 +117,15 @@ export function CalendarScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 's
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const [nextEntries, nextCategories, pages] = await Promise.all([readAgenda(), listCategories(), listPages()]);
+      const [nextEntries, nextCategories, pages, nextRoutines] = await Promise.all([
+        readAgenda(),
+        listCategories(),
+        listPages(),
+        listRoutines(),
+      ]);
       if (cancelled) return;
       setTasks(pages.map((page) => ({ id: page.id, title: page.title })));
+      setRoutines(nextRoutines.map(({ id, name }) => ({ id, name })));
       setEntries(nextEntries);
       setCategories(nextCategories);
       setAgendaLoaded(true);
@@ -141,6 +158,15 @@ export function CalendarScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 's
   }, [view, rangeFrom, rangeTo, extraKey, revision, todoTick]);
 
   useEffect(() => {
+    if (!admin) return;
+    let cancelled = false;
+    void loadDayData().then((next) => !cancelled && setDayData(next));
+    return () => {
+      cancelled = true;
+    };
+  }, [admin, revision, dayTick]);
+
+  useEffect(() => {
     if (!newSession || sessionHandled.current || !agendaLoaded) return;
     sessionHandled.current = true;
     const length = 30 * 60_000;
@@ -159,12 +185,17 @@ export function CalendarScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 's
       ),
     [entries, range],
   );
+  const shownTodos = useMemo(() => {
+    const linked = new Set(entries.flatMap((entry) => (entry.workoutId ? [todoIdOf(entry.workoutId)] : [])));
+    return todos.filter((item) => !linked.has(item.todo.id));
+  }, [entries, todos]);
   const history = useMemo(() => entries.filter((entry) => entry.kind === 'event'), [entries]);
 
   const commit = useCallback(
     async (action: () => Promise<unknown>) => {
       await action();
       setAgendaTick((n) => n + 1);
+      setTodoTick((n) => n + 1);
       requestSync();
       setEditing(null);
       setViewing(null);
@@ -244,6 +275,9 @@ export function CalendarScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 's
             entries={visible}
             categories={categories}
             onPick={setSelected}
+            dayData={admin ? dayData : undefined}
+            narrow={narrow}
+            onSetDays={admin ? () => setSettingDays(true) : undefined}
           />
         )}
 
@@ -252,7 +286,7 @@ export function CalendarScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 's
             range={range}
             entries={visible}
             categories={categories}
-            todos={todos}
+            todos={shownTodos}
             dataReady={agendaLoaded && todosLoaded}
             narrow={narrow}
             onTick={(id) => void tick(id)}
@@ -279,7 +313,7 @@ export function CalendarScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 's
           <DayAgenda
             day={selected}
             entries={entries}
-            todos={todos}
+            todos={shownTodos}
             categories={categories}
             touch={narrow}
             onTick={(id) => void tick(id)}
@@ -287,6 +321,20 @@ export function CalendarScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 's
           />
         )}
       </div>
+
+      {settingDays && admin && (
+        <DayRangeDialog
+          initialStart={selectedKey}
+          today={today}
+          types={dayData.types}
+          ranges={dayData.ranges}
+          onChanged={() => {
+            setDayTick((n) => n + 1);
+            requestSync();
+          }}
+          onClose={() => setSettingDays(false)}
+        />
+      )}
 
       {viewing && !editing && (
         <EventDetails
@@ -296,10 +344,11 @@ export function CalendarScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 's
           onEdit={() => {
             const target = viewing;
             setViewing(null);
-            void db()
-              .calendarEvents.get(target.id)
-              .then((row) =>
+            void Promise.all([db().calendarEvents.get(target.id), workoutForEvent(target.id)])
+              .then(([row, workout]) =>
                 setEditing({
+                  workout: workout ? (workout.routineId ?? EMPTY_WORKOUT) : null,
+                  workoutLocked: !!workout && (workout.startedAt !== null || workout.doneAt !== null),
                   id: target.id,
                   start: target.start,
                   taskId: row?.taskId ?? null,
@@ -323,6 +372,9 @@ export function CalendarScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 's
           tasks={tasks}
           initialTask={editing.taskId ?? null}
           initialSectionIds={editing.sectionIds ?? []}
+          routines={routines}
+          initialWorkout={editing.workout ?? null}
+          workoutLocked={editing.workoutLocked}
           onCancel={() => setEditing(null)}
           history={history}
           onSave={(input) => commit(() => saveEvent({ ...input, id: editing.id }))}
@@ -439,18 +491,45 @@ function MonthView({
   entries,
   categories,
   onPick,
+  dayData,
+  narrow,
+  onSetDays,
 }: {
   anchor: Date;
   selected: Date;
   entries: AgendaEntry[];
   categories: EventCategory[];
   onPick: (day: Date) => void;
+  dayData?: { types: DayTypeRow[]; ranges: DayRangeRow[] };
+  narrow: boolean;
+  onSetDays?: () => void;
 }) {
   const today = new Date();
   const cells = monthCells(anchor.getFullYear(), anchor.getMonth());
+  const typeOn = (cell: Date) => {
+    if (!dayData) return undefined;
+    const typeId = typeIdAt(dayData.ranges, localDayKey(cell));
+    return dayData.types.find((t) => t.id === typeId);
+  };
+  const legend = narrow ? [...new Set(cells.flatMap((cell) => (cell && typeOn(cell)) || []))] : [];
 
   return (
     <div className="surface-3d shrink-0 rounded-2xl p-5">
+      {onSetDays && (
+        <div className="mb-2 flex items-center gap-2">
+          <ul aria-label="Day types this month" className="m-0 flex min-w-0 flex-1 list-none flex-wrap gap-x-3 gap-y-1 p-0">
+            {legend.map((type) => (
+              <li key={type.id} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ background: toneColor(type.toneIndex) }} />
+                {type.name}
+              </li>
+            ))}
+          </ul>
+          <Button type="button" variant="outline" size="sm" className="min-h-11 md:min-h-8" onClick={onSetDays}>
+            Set days
+          </Button>
+        </div>
+      )}
       <div className="grid grid-cols-7 gap-1 text-center">
         {weekdayShortMonFirst.map((name) => (
           <span key={name} className="text-[11px] tracking-wide text-muted-foreground uppercase">
@@ -462,12 +541,16 @@ function MonthView({
         {cells.map((cell, index) => {
           if (!cell) return <span key={index} className="min-h-[62px]" />;
           const onDay = entries.filter((entry) => isSameDay(entry.start, cell));
+          const type = typeOn(cell);
+          const color = type && toneColor(type.toneIndex);
           return (
             <button
               key={index}
               type="button"
+              aria-label={type && `${dayStamp.format(cell)}, ${type.name}`}
+              style={color ? { background: `color-mix(in srgb, ${color} 16%, transparent)` } : undefined}
               className={cn(
-                'flex min-h-[62px] flex-col items-start gap-1 rounded-[10px] border border-white/[0.06] bg-white/[0.02] p-1.5',
+                'flex min-h-[62px] min-w-0 flex-col items-start gap-1 rounded-[10px] border border-white/[0.06] bg-white/[0.02] p-1.5',
                 isSameDay(cell, today) && 'border-white/25',
                 isSameDay(cell, selected) && 'glow-active border-white/[0.08]',
               )}
@@ -482,6 +565,11 @@ function MonthView({
               >
                 {cell.getDate()}
               </span>
+              {type && !narrow && (
+                <span className="block w-full truncate text-left text-[9.5px] leading-tight" style={{ color: toneText(color!) }}>
+                  {type.name}
+                </span>
+              )}
               <span className="flex flex-wrap gap-[3px]">
                 {onDay.slice(0, maxDots).map((entry) => (
                   <span
@@ -556,7 +644,10 @@ function DayAgenda({
                 <span className="w-[7ch] shrink-0 text-[11.5px] text-muted-foreground">
                   {entry.allDay ? 'all day' : clock.format(entry.start)}
                 </span>
-                <span className="min-w-0 flex-1 truncate text-sm">{entry.title}</span>
+                <span className={cn('min-w-0 flex-1 truncate text-sm', entry.kind === 'event' && entry.finished && 'is-done-text')}>
+                  {entry.title}
+                </span>
+                {entry.kind === 'event' && entry.finished && <DoneMark label="Done" />}
                 {entry.kind !== 'event' && (
                   <span className="text-[11px] text-muted-foreground uppercase">{entry.kind}</span>
                 )}
@@ -912,7 +1003,7 @@ function TimeGrid({
                   entry={entry}
                   categories={categories}
                   place={place}
-                  past={entry.end.getTime() < now.getTime()}
+                  past={entry.end.getTime() < now.getTime() || (entry.kind === 'event' && entry.finished)}
                   docked={docks.some((dock) => dock.id === entry.id)}
                   onOpen={onOpen}
                   onMove={onMove}
@@ -989,6 +1080,7 @@ function EventBlock({
     last: Preview;
   } | null>(null);
 
+  const doneLabel = entry.kind === 'event' && entry.finished ? 'Done' : 'Ended';
   const startKey = entry.start.getTime();
   const endKey = entry.end.getTime();
   useEffect(() => {
@@ -1268,7 +1360,7 @@ function EventBlock({
         </span>
       )}
       {entry.kind === 'event' && height >= 44 && !preview && <SessionBlockTrack eventId={entry.id} />}
-      {past && (height >= 44 ? <DoneMark label="Ended" className="absolute right-1 bottom-1" /> : <span className="sr-only">Ended</span>)}
+      {past && (height >= 44 ? <DoneMark label={doneLabel} className="absolute right-1 bottom-1" /> : <span className="sr-only">{doneLabel}</span>)}
       {draggable && (
         <div
           {...{ 'data-resize': '' }}
@@ -1347,7 +1439,10 @@ function AllDayCell({
           <button
             key={chip.entry.id}
             type="button"
-            className="truncate rounded-[var(--c-radius-sm,4px)] px-2 py-0.5 text-left text-[11px] font-medium"
+            className={cn(
+              'truncate rounded-[var(--c-radius-sm,4px)] px-2 py-0.5 text-left text-[11px] font-medium',
+              chip.entry.kind === 'event' && chip.entry.finished && 'is-done-text',
+            )}
             style={{ background: hexToRgba(color, 0.22), color: toneText(color) }}
             title={chip.entry.title}
             onClick={() => onOpen(chip.entry)}

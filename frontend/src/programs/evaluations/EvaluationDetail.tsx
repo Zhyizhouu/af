@@ -19,6 +19,7 @@ import { LIMITS } from '../../data/limits';
 import { versionFor } from '../../data/lists';
 import { evaluationId, periodLabel, type EvaluationKind } from '../../data/periods';
 import { dayFromKey, jakartaClock, jakartaOffsetMs } from '../habits/time';
+import { GymCard } from './GymCard';
 import { PeriodChart } from './PeriodChart';
 import { WeekGrid } from './WeekGrid';
 
@@ -146,6 +147,7 @@ export function EvaluationDetail({ kind, start, end, today, firstDay, onBack }: 
             <WeekGrid start={start} today={today} firstDay={firstDay} />
           </section>
         )}
+        {ready && <GymCard start={start} end={end} today={today} saved={saved} reloadKey={revision} />}
         <section className={panel}>
           <h2 className="mb-3.5 text-[15px] font-semibold">Reflection</h2>
           {ready && saved && (

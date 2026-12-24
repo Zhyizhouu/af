@@ -1,23 +1,23 @@
 export interface SyncQueue {
-  request: () => Promise<void>;
+  /** No argument asks for a full sync. */
+  request: (only?: ReadonlySet<string>) => Promise<void>;
   idle: () => Promise<void>;
 }
 
-export function createSyncQueue(run: () => Promise<void>): SyncQueue {
+export function createSyncQueue(run: (only?: ReadonlySet<string>) => Promise<void>): SyncQueue {
   let current: Promise<void> | null = null;
-  let dirty = false;
+  // undefined: nothing asked; null: a full sync.
+  let pending: Set<string> | null | undefined;
 
-  const request = () => {
-    if (current) {
-      dirty = true;
-      return current;
-    }
-    current = (async () => {
+  const request = (only?: ReadonlySet<string>) => {
+    pending = !only || pending === null ? null : new Set([...(pending ?? []), ...only]);
+    current ??= (async () => {
       try {
-        do {
-          dirty = false;
-          await run();
-        } while (dirty);
+        while (pending !== undefined) {
+          const next = pending ?? undefined;
+          pending = undefined;
+          await run(next);
+        }
       } finally {
         current = null;
       }

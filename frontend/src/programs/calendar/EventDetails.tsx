@@ -9,7 +9,8 @@ import {
   DialogTitle,
 } from '../../components/ui/dialog';
 import type { AgendaEntry } from '../../data/agenda';
-import { db } from '../../data/db';
+import { db, type WorkoutRow } from '../../data/db';
+import { workoutForEvent } from '../../data/gym';
 import { SessionPanel, useSessionEvent, useSessionSections } from '../tasks/SessionSteps';
 import { clock, dayStamp } from '../../data/format';
 import { entryColour, type EventCategory } from './categories';
@@ -52,6 +53,16 @@ export function EventDetails({
   const { sections, toggle } = useSessionSections(session);
   const [taskTitle, setTaskTitle] = useState('');
   const taskId = session?.taskId;
+  const [workout, setWorkout] = useState<WorkoutRow>();
+
+  useEffect(() => {
+    if (!owned) return;
+    let cancelled = false;
+    void workoutForEvent(entry.id).then((row) => !cancelled && setWorkout(row));
+    return () => {
+      cancelled = true;
+    };
+  }, [entry.id, owned]);
 
   useEffect(() => {
     if (!taskId) return;
@@ -92,6 +103,13 @@ export function EventDetails({
             <Link to="/tasks" className="text-[13px] text-primary underline-offset-2 hover:underline">
               {taskTitle}
             </Link>
+          )}
+          {workout && (
+            <Button asChild variant="outline" className="self-start">
+              <Link to="/gym" state={{ workoutId: workout.id }}>
+                {workout.doneAt !== null ? 'Open' : workout.startedAt !== null ? 'Continue' : 'Start'} workout
+              </Link>
+            </Button>
           )}
           {session && <SessionPanel sections={sections} onToggle={(id) => void toggle(id)} />}
           {entry.subtitle && (

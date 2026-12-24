@@ -1,6 +1,7 @@
 import { dayFromKey, jakartaOffsetMs } from '../programs/habits/time';
 import { readUpcomingEvents, type AgendaEntry } from './agenda';
 import type { TodoItemRow } from './db';
+import { workoutIdOf } from './limits';
 import { normalizeTime } from './todoTime';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -40,7 +41,10 @@ export function findOverlaps(
     const instant = todoInstantOrNull(todo.day, todo.time);
     if (!instant) continue;
     const at = instant.getTime();
-    const hits = timed.filter((entry) => entry.start.getTime() <= at && at < entryEnd(entry));
+    const own = workoutIdOf(todo.id);
+    const hits = timed.filter(
+      (entry) => !(own && entry.workoutId === own) && entry.start.getTime() <= at && at < entryEnd(entry),
+    );
     if (hits.length > 0) found.set(todo.id, hits);
   }
   return found;

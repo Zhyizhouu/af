@@ -129,6 +129,13 @@ describe('rows', () => {
     const clash = buildDeskModel(inputs({ agenda, todosToday: [todo({ id: 'clash', time: '13:30' })] }));
     expect(clash.rows.find((r) => r.id === 'clash')!.overlapsPrevious).toBe(true);
   });
+
+  it('lists a workout once, as its event', () => {
+    const gym = entry({ id: 'gym', workoutId: 'w1', start: jak('2026-11-30T17:00:00'), end: jak('2026-11-30T18:00:00') });
+    const own = todo({ id: 'workout-w1', time: '17:00' });
+    expect(buildDeskModel(inputs({ agenda: [gym], todosToday: [own] })).rows.map((r) => r.id)).toEqual(['gym']);
+    expect(buildDeskModel(inputs({ todosToday: [own] })).rows.map((r) => r.id)).toEqual(['workout-w1']);
+  });
 });
 
 describe('todos', () => {

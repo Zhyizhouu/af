@@ -1,6 +1,6 @@
 import { db, type DailyCheckRow, type EvaluationRow, type ListVersionRow } from './db';
 import { LIMITS } from './limits';
-import { versionAt } from './lists';
+import { dailyVersionAt, loadDailyData } from './dayTypes';
 import { addDaysToKey } from '../programs/habits/time';
 
 export async function getDailyCheck(day: string): Promise<DailyCheckRow | undefined> {
@@ -78,14 +78,14 @@ export interface DailyRangeEntry {
 }
 
 export async function loadDailyRange(start: string, end: string): Promise<DailyRangeEntry[]> {
-  const [versions, checks] = await Promise.all([
-    db().listVersions.where('list').equals('daily').filter((row) => !row.deleted).toArray(),
+  const [{ versions, ranges }, checks] = await Promise.all([
+    loadDailyData(),
     db().dailyChecks.where('day').between(start, end, true, true).filter((row) => !row.deleted).toArray(),
   ]);
   const byDay = new Map(checks.map((row) => [row.day, row]));
   const out: DailyRangeEntry[] = [];
   for (let day = start; day <= end; day = addDaysToKey(day, 1)) {
-    out.push({ day, version: versionAt(versions, day), check: byDay.get(day) });
+    out.push({ day, version: dailyVersionAt(versions, ranges, day), check: byDay.get(day) });
   }
   return out;
 }

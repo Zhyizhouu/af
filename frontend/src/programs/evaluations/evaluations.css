@@ -59,3 +59,10 @@
   text-transform: uppercase;
   color: var(--af-muted);
 }
+.eval-grid__dot {
+  display: block;
+  width: 6px;
+  height: 6px;
+  margin: 2px auto 0;
+  border-radius: 50%;
+}

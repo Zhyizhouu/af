@@ -15,6 +15,7 @@ import { clock, dayStamp, formatDuration } from '../../../data/format';
 import { entryEnd } from '../../../data/overlap';
 import { jakartaClock, jakartaDayKey, recentDayKeys } from '../../habits/time';
 import { dayScore } from '../../../data/dailyChecks';
+import { loadDayData, markOn } from '../../../data/dayTypes';
 import { habitsDoneOn, listHabits, readDays } from '../../habits/store';
 import { nearestSession } from '../../checklists/store';
 import { listPages, listProperties } from '../../tasks/store';
@@ -163,8 +164,9 @@ function ChecklistsTile() {
 
 function DailyTile() {
   const data = useLoaded(async (): Promise<TileData> => {
-    const score = await dayScore(jakartaDayKey());
-    return { value: `${score.ticked}/${score.total}`, caption: 'today' };
+    const day = jakartaDayKey();
+    const [score, { types, ranges }] = await Promise.all([dayScore(day), loadDayData()]);
+    return { value: `${score.ticked}/${score.total}`, caption: markOn(ranges, types, day) ?? 'today' };
   });
   return <Tile slug="daily" label="Daily" Icon={ListChecks} data={data ?? blank} />;
 }

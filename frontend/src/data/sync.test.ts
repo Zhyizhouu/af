@@ -67,7 +67,7 @@ vi.mock('firebase/firestore', async () => {
 });
 
 const { db, openScope } = await import('./db');
-const { syncAll } = await import('./sync');
+const { syncAll, dirtyCollections, collections } = await import('./sync');
 const { versionFor } = await import('./lists');
 
 describe('sync', () => {
@@ -900,5 +900,71 @@ describe('sync', () => {
 
     expect((await db().listVersions.get('bad'))?.deleted).toBe(true);
     expect(await versionFor('daily', '2026-12-20')).toBeUndefined();
+  });
+
+  it('round trips day types and ranges and drops a range with a bad date', async () => {
+    const type = { id: 'trip', name: 'Trip', toneIndex: 3, sortOrder: 3, createdAt: 1000, updatedAt: 2000, deleted: false };
+    const range = { id: 'r1', typeId: 'trip', start: '2026-12-20', end: '2026-12-22', createdAt: 1000, updatedAt: 2000, deleted: false };
+    await db().dayTypes.put(type);
+    await db().dayRanges.put(range);
+    await syncAll('uid-1');
+    const pushedType = written.get('users/uid-1/dayTypes/trip')!;
+    const pushedRange = written.get('users/uid-1/dayRanges/r1')!;
+    expect(pushedRange).toMatchObject({ typeId: 'trip', start: '2026-12-20', end: '2026-12-22' });
+
+    await openScope(`test-${Math.random().toString(36).slice(2)}`);
+    remote.set('users/uid-1/dayTypes/trip', pushedType);
+    remote.set('users/uid-1/dayRanges/r1', pushedRange);
+    remote.set('users/uid-1/dayRanges/bad', { ...pushedRange, start: 'soon' });
+    await syncAll('uid-1');
+    expect(await db().dayTypes.get('trip')).toEqual(type);
+    expect(await db().dayRanges.get('r1')).toEqual(range);
+    expect((await db().dayRanges.get('bad'))!.deleted).toBe(true);
+  });
+
+  it('round-trips routines, workouts and an evaluation gym recap, and drops nothing on older documents', async () => {
+    const routine = { id: 'g1', name: 'Push', exercises: [{ id: 'e', name: 'Bench', kind: 'strength' as const, sets: 3 }], sortOrder: 0, createdAt: 1000, updatedAt: 2000, deleted: false };
+    const set = { kg: 40, reps: 8, minutes: null, km: null, done: true };
+    const workout = { id: 'w1', routineId: 'g1', name: 'Push', day: '2026-12-20', time: '18:00', eventId: 'ev', planned: true, startedAt: 3000, endedAt: null, doneAt: null, exercises: [{ id: 'e', name: 'Bench', kind: 'strength' as const, sets: [set] }], createdAt: 1000, updatedAt: 2000, deleted: false };
+    const gym = { planned: 1, plannedDone: 1, extra: 0, minutes: 30, sets: 3, bests: [{ name: 'Bench', kg: 40 }] };
+    const evaluation = { id: 'month:2026-12-31', kind: 'month' as const, start: '2026-12-01', end: '2026-12-31', prompts: [], answers: [], savedAt: 1000, updatedAt: 2000, deleted: false };
+    await db().gymRoutines.put(routine);
+    await db().workouts.put(workout);
+    await db().evaluations.bulkPut([{ ...evaluation, gym }, { ...evaluation, id: 'old' }]);
+    await syncAll('uid-1');
+    expect(written.get('users/uid-1/evaluations/old')).not.toHaveProperty('gym');
+    for (const [path, data] of written) remote.set(path, { ...data, updatedAt: Timestamp.fromMillis(9000) });
+    remote.set('users/uid-1/workouts/bad', { day: 'x', exercises: 'no', updatedAt: Timestamp.fromMillis(9000) });
+    await db().gymRoutines.clear();
+    await db().workouts.clear();
+    await db().evaluations.clear();
+    await db().syncMarks.clear();
+    await syncAll('uid-1');
+    expect(await db().gymRoutines.get('g1')).toEqual({ ...routine, updatedAt: 9000 });
+    expect(await db().workouts.get('w1')).toEqual({ ...workout, updatedAt: 9000 });
+    expect(await db().workouts.get('bad')).toMatchObject({ deleted: true, exercises: [] });
+    expect((await db().evaluations.get(evaluation.id))!.gym).toEqual(gym);
+    expect(await db().evaluations.get('old')).not.toHaveProperty('gym');
+  });
+
+  it('touches only the named collections, in table order', async () => {
+    await syncAll('uid-1');
+    queried.length = 0;
+    const reads: string[] = [];
+    duringGetDocs = async (path) => void reads.push(path);
+
+    await syncAll('uid-1', new Set(['todoItems', 'events', 'habits']));
+
+    expect(reads).toEqual(['users/uid-1/events', 'users/uid-1/habits', 'users/uid-1/todoItems']);
+  });
+
+  it('calls a collection dirty when it has no mark or a row newer than its last push', async () => {
+    expect((await dirtyCollections()).size).toBe(collections.length);
+    await syncAll('uid-1');
+    expect(await dirtyCollections()).toEqual(new Set());
+
+    await db().habitDays.put({ day: '2026-10-01', completed: ['a'], updatedAt: Date.now() + 1 });
+
+    expect(await dirtyCollections()).toEqual(new Set(['habitDays']));
   });
 });

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { openScope, type EvaluationRow } from './db';
+import { db, openScope, type EvaluationRow } from './db';
 import { dayScore, getDailyCheck, isDayEditable, loadDailyRange, setDailyNote, toggleDailyItem } from './dailyChecks';
 import { saveListVersion } from './lists';
 
@@ -61,5 +61,14 @@ describe('dailyChecks', () => {
     expect(range.map((e) => e.day)).toEqual(['2026-12-18', '2026-12-19', '2026-12-20']);
     expect(range.map((e) => e.version?.sections[0]?.title)).toEqual(['A', 'B', 'B']);
     expect(range.map((e) => Boolean(e.check))).toEqual([false, true, false]);
+  });
+
+  it('scores a marked day against its type list', async () => {
+    await saveListVersion('daily', [{ id: 's', title: 'N', items: [{ id: 'a', label: 'a' }], notes: [] }], 'onward', '2026-12-01');
+    await saveListVersion('daily:holiday', [{ id: 's', title: 'H', items: [{ id: 'a', label: 'a' }, { id: 'b', label: 'b' }], notes: [] }], 'onward', '2026-12-01');
+    await db().dayRanges.put({ id: 'r', typeId: 'holiday', start: '2026-12-19', end: '2026-12-19', createdAt: 1, updatedAt: 1, deleted: false });
+    await toggleDailyItem('2026-12-19', 'b');
+    expect(await dayScore('2026-12-19')).toMatchObject({ ticked: 1, total: 2 });
+    expect((await loadDailyRange('2026-12-18', '2026-12-20')).map((e) => e.version!.sections[0]!.title)).toEqual(['N', 'H', 'N']);
   });
 });

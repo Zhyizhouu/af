@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { DoneMark } from '../../components/ui/done-mark';
 import { loadDailyRange } from '../../data/dailyChecks';
+import type { DayTypeRow } from '../../data/db';
+import { loadDayData, typeIdAt } from '../../data/dayTypes';
+import { toneColor } from '../../data/tones';
 import { addDaysToKey, dayFromKey, dayLabel } from '../habits/time';
 import '../dashboard/widgets/habitGrid.css';
 import './evaluations.css';
@@ -24,10 +27,16 @@ interface Data {
   groups: Group[];
   exists: Map<string, Set<string>>;
   ticked: Map<string, Set<string>>;
+  marks: Map<string, DayTypeRow>;
 }
 
 async function load(start: string): Promise<Data> {
-  const range = await loadDailyRange(start, addDaysToKey(start, 6));
+  const [range, { types, ranges }] = await Promise.all([loadDailyRange(start, addDaysToKey(start, 6)), loadDayData()]);
+  const marks = new Map<string, DayTypeRow>();
+  for (const { day } of range) {
+    const type = types.find((t) => t.id === typeIdAt(ranges, day));
+    if (type) marks.set(day, type);
+  }
   const exists = new Map<string, Set<string>>();
   const ticked = new Map<string, Set<string>>();
   const groups: Group[] = [];
@@ -44,7 +53,7 @@ async function load(start: string): Promise<Data> {
     }
     exists.set(day, here);
   }
-  return { groups, exists, ticked };
+  return { groups, exists, ticked, marks };
 }
 
 export function WeekGrid({ start, today, firstDay }: Props) {
@@ -61,8 +70,20 @@ export function WeekGrid({ start, today, firstDay }: Props) {
   if (!data) return null;
   const days = Array.from({ length: 7 }, (_, i) => addDaysToKey(start, i));
 
+  const legend = [...new Set(days.flatMap((day) => data.marks.get(day) ?? []))];
+
   return (
     <div className="overflow-x-auto">
+      {legend.length > 0 && (
+        <ul aria-label="Day types this week" className="m-0 mb-2 flex list-none flex-wrap gap-x-3 gap-y-1 p-0">
+          {legend.map((type) => (
+            <li key={type.id} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ background: toneColor(type.toneIndex) }} />
+              {type.name}
+            </li>
+          ))}
+        </ul>
+      )}
       <table className="habit-grid eval-grid">
         <thead>
           <tr>
@@ -72,6 +93,15 @@ export function WeekGrid({ start, today, firstDay }: Props) {
             {days.map((day) => (
               <th key={day} scope="col" className={day === today ? 'is-today' : undefined}>
                 <abbr title={dayLabel(day, today)}>{'SMTWTFS'[dayFromKey(day).getUTCDay()]}</abbr>
+                {data.marks.has(day) && (
+                  <span
+                    role="img"
+                    aria-label={data.marks.get(day)!.name}
+                    title={data.marks.get(day)!.name}
+                    className="eval-grid__dot"
+                    style={{ background: toneColor(data.marks.get(day)!.toneIndex) }}
+                  />
+                )}
               </th>
             ))}
           </tr>

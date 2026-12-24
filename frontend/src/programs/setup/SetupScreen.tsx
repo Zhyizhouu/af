@@ -5,9 +5,11 @@ import { useToast } from '../../components/ui/toast';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
 import { SegmentedControl } from '../../components/SegmentedControl';
 import { useSession } from '../../app/session';
-import { db, type ListSection, type ListVersionRow } from '../../data/db';
+import { db, type DayTypeRow, type ListSection, type ListVersionRow } from '../../data/db';
+import { listDayTypes, listForType, NORMAL } from '../../data/dayTypes';
 import { saveListVersion, versionFor } from '../../data/lists';
 import { jakartaDayKey } from '../habits/time';
+import { DayTypeBar } from './DayTypeBar';
 import { cleanSections, emptySection, ListEditor } from './ListEditor';
 
 const adminLists = [
@@ -29,19 +31,30 @@ export function SetupScreen() {
   const { toast } = useToast();
   const today = jakartaDayKey();
   const options = useMemo(() => (admin ? adminLists : adminLists.slice(2)), [admin]);
-  const [list, setList] = useState<string>(options[0]!.id);
+  const [tab, setTab] = useState<string>(options[0]!.id);
+  const [typeId, setTypeId] = useState(NORMAL);
+  const [types, setTypes] = useState<DayTypeRow[]>([]);
+  const [typesTick, setTypesTick] = useState(0);
+  const [inherited, setInherited] = useState(false);
+  const list = tab === 'daily' ? listForType(typeId) : tab;
+  const latest = useRef(0);
   const [base, setBase] = useState<ListVersionRow | undefined>();
   const [draft, setDraft] = useState<ListSection[]>([]);
   const [versions, setVersions] = useState<ListVersionRow[]>([]);
   const [asking, setAsking] = useState(false);
-  const [pending, setPending] = useState<string | null>(null);
+  const [pending, setPending] = useState<(() => void) | null>(null);
   const shown = useRef<{ base: ListVersionRow | undefined; draft: ListSection[] } | null>(null);
   const loadedList = useRef<string | null>(null);
   const forceDraft = useRef(false);
 
   const load = useCallback(async () => {
-    const version = await versionFor(list, today);
+    const ticket = ++latest.current;
+    const own = await versionFor(list, today);
+    const fallback = !own && list.startsWith('daily:');
+    const version = fallback ? await versionFor('daily', today) : own;
     const rows = await db().listVersions.where('list').equals(list).filter((r) => !r.deleted).toArray();
+    if (ticket !== latest.current) return;
+    setInherited(fallback);
     const sections = version ? clone(version.sections) : [];
     const initial = list === 'prompts' && sections.length === 0 ? [emptySection('Prompts')] : sections;
     const prev = shown.current;
@@ -62,6 +75,13 @@ export function SetupScreen() {
   }, [load, revision]);
 
   useEffect(() => {
+    void listDayTypes().then((next) => {
+      setTypes(next);
+      setTypeId((current) => (current === NORMAL || next.some((t) => t.id === current) ? current : NORMAL));
+    });
+  }, [revision, typesTick]);
+
+  useEffect(() => {
     shown.current = { base, draft };
   }, [base, draft]);
 
@@ -69,7 +89,7 @@ export function SetupScreen() {
     () => JSON.stringify(cleanSections(draft)) !== JSON.stringify(cleanSections(base?.sections ?? [])),
     [draft, base],
   );
-  const twoStep = list === 'daily' || list === 'prompts';
+  const twoStep = tab === 'daily' || tab === 'prompts';
 
   const commit = async (scope: 'onward' | 'day') => {
     setAsking(false);
@@ -80,13 +100,24 @@ export function SetupScreen() {
     toast({ text: 'Saved.' });
   };
 
+  const guard = (go: () => void) => {
+    if (dirty) setPending(() => go);
+    else go();
+  };
   const choose = (id: string) => {
-    if (id === list) return;
-    if (dirty) setPending(id);
-    else setList(id);
+    if (id !== tab) guard(() => setTab(id));
+  };
+  const chooseType = (id: string) => {
+    if (id !== typeId) guard(() => setTypeId(id));
+  };
+  const typesChanged = () => {
+    setTypesTick((n) => n + 1);
+    requestSync();
   };
 
-  const inEffect = !base
+  const inEffect = inherited
+    ? 'Same as Normal until you save changes'
+    : !base
     ? 'No items yet'
     : base.scope === 'day'
       ? 'Today only'
@@ -97,7 +128,7 @@ export function SetupScreen() {
   return (
     <div className="page px-4! py-4! md:px-8! md:py-6! font-sans text-foreground">
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <SegmentedControl label="List" options={options} value={list} onChange={choose} />
+        <SegmentedControl label="List" options={options} value={tab} onChange={choose} />
         <span className="ml-auto" />
         {dirty && (
           <Button type="button" variant="ghost" onClick={() => setDraft(base ? clone(base.sections) : list === 'prompts' ? [emptySection('Prompts')] : [])}>
@@ -108,6 +139,8 @@ export function SetupScreen() {
           Save
         </Button>
       </div>
+
+      {tab === 'daily' && <DayTypeBar types={types} value={typeId} onChoose={chooseType} onChanged={typesChanged} />}
 
       <div className="mb-3.5 flex flex-col gap-1">
         {base ? <p className={caption}>{inEffect}</p> : <EmptyState>{inEffect}</EmptyState>}
@@ -121,7 +154,7 @@ export function SetupScreen() {
         )}
       </div>
 
-      <ListEditor list={list} sections={draft} onChange={setDraft} />
+      <ListEditor list={tab} sections={draft} onChange={setDraft} />
 
       <section className="mt-3.5 rounded-md border border-border bg-card p-5">
         <h2 className="mb-3.5 text-[15px] font-semibold">Earlier versions</h2>
@@ -167,7 +200,7 @@ export function SetupScreen() {
               type="button"
               variant="outline"
               onClick={() => {
-                if (pending) setList(pending);
+                pending?.();
                 setPending(null);
               }}
             >

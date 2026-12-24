@@ -12,6 +12,7 @@ import {
 import type { Table } from 'dexie';
 import { firestore } from './firebase';
 import { isDayKey, LIMITS } from './limits';
+import { cleanExercises, cleanRoutineExercises } from './gym';
 import { readLedgerSettings } from './ledger';
 import { normalizeTime } from './todoTime';
 import { readDashboardLayout } from '../programs/dashboard/layout';
@@ -24,8 +25,13 @@ import {
   type CategoryRow,
   type ChecklistItemRow,
   type DailyCheckRow,
+  type DayRangeRow,
+  type DayTypeRow,
   type EvaluationRow,
   type GoalRow,
+  type GymRecap,
+  type GymRoutineRow,
+  type WorkoutRow,
   type HabitDayRow,
   type HabitRow,
   type ListItem,
@@ -56,7 +62,7 @@ import {
  * instead of being resurrected by the other.
  */
 
-const millis = (value: unknown): number => {
+export const millis = (value: unknown): number => {
   if (value instanceof Timestamp) return value.toMillis();
   if (value instanceof Date) return value.getTime();
   if (typeof value === 'number') return value;
@@ -67,9 +73,9 @@ const millis = (value: unknown): number => {
 const localWins = (localUpdatedAt: number, remote: DocumentData): boolean =>
   localUpdatedAt > millis(remote.updatedAt);
 
-const stamp = (ms: number) => Timestamp.fromMillis(ms);
+export const stamp = (ms: number) => Timestamp.fromMillis(ms);
 
-const userCollection = (uid: string, name: string) =>
+export const userCollection = (uid: string, name: string) =>
   collection(firestore(), 'users', uid, name);
 
 const BATCH_LIMIT = 400;
@@ -127,6 +133,7 @@ async function syncCollection<Row extends { updatedAt: number }>(
   toDocument: (row: Row) => DocumentData,
   fromDocument: (id: string, data: DocumentData) => Row,
   keyOf: (row: Row) => string = (row) => (row as unknown as { id: string }).id,
+  onPulled: (count: number) => void = () => {},
 ): Promise<void> {
   const mark = await database.syncMarks.get(name);
   const pushedAt = Date.now();
@@ -168,6 +175,7 @@ async function syncCollection<Row extends { updatedAt: number }>(
         if (!local || millis(data.updatedAt) > local.updatedAt) pulled.push(fromDocument(id, data));
       });
       if (pulled.length) await table.bulkPut(pulled);
+      onPulled(pulled.length);
     });
   }
 
@@ -443,6 +451,102 @@ const listVersionFromDocument = (id: string, data: DocumentData): ListVersionRow
   deleted: Boolean(data.deleted) || !isDayKey(data.effectiveFrom),
 });
 
+const dayTypeToDocument = (row: DayTypeRow): DocumentData => ({
+  name: row.name,
+  toneIndex: row.toneIndex,
+  sortOrder: row.sortOrder,
+  createdAt: stamp(row.createdAt),
+  updatedAt: stamp(row.updatedAt),
+  deleted: row.deleted,
+});
+
+const dayTypeFromDocument = (id: string, data: DocumentData): DayTypeRow => ({
+  id,
+  name: text(data.name, LIMITS.typeName) || 'Untitled',
+  toneIndex: intIn(data.toneIndex, 0, 99, 0),
+  sortOrder: Number(data.sortOrder ?? 0) || 0,
+  createdAt: millis(data.createdAt),
+  updatedAt: millis(data.updatedAt),
+  deleted: Boolean(data.deleted),
+});
+
+const dayRangeToDocument = (row: DayRangeRow): DocumentData => ({
+  typeId: row.typeId,
+  start: row.start,
+  end: row.end,
+  createdAt: stamp(row.createdAt),
+  updatedAt: stamp(row.updatedAt),
+  deleted: row.deleted,
+});
+
+const dayRangeFromDocument = (id: string, data: DocumentData): DayRangeRow => {
+  const start = isDayKey(data.start) ? data.start : '';
+  const end = isDayKey(data.end) ? data.end : '';
+  return {
+    id,
+    typeId: idOrNull(data.typeId) ?? 'normal',
+    start,
+    end,
+    createdAt: millis(data.createdAt),
+    updatedAt: millis(data.updatedAt),
+    deleted: Boolean(data.deleted) || !start || !end || start > end,
+  };
+};
+
+const gymRoutineToDocument = (row: GymRoutineRow): DocumentData => ({
+  name: row.name,
+  exercises: row.exercises,
+  sortOrder: row.sortOrder,
+  createdAt: stamp(row.createdAt),
+  updatedAt: stamp(row.updatedAt),
+  deleted: row.deleted,
+});
+
+const gymRoutineFromDocument = (id: string, data: DocumentData): GymRoutineRow => ({
+  id,
+  name: text(data.name, LIMITS.gymName) || 'Untitled',
+  exercises: cleanRoutineExercises(data.exercises),
+  sortOrder: Number(data.sortOrder ?? 0) || 0,
+  createdAt: millis(data.createdAt),
+  updatedAt: millis(data.updatedAt),
+  deleted: Boolean(data.deleted),
+});
+
+const stampOrNull = (ms: number | null) => (ms === null ? null : stamp(ms));
+
+const workoutToDocument = (row: WorkoutRow): DocumentData => ({
+  routineId: row.routineId,
+  name: row.name,
+  day: row.day,
+  time: row.time,
+  eventId: row.eventId,
+  planned: row.planned,
+  startedAt: stampOrNull(row.startedAt),
+  endedAt: stampOrNull(row.endedAt),
+  doneAt: stampOrNull(row.doneAt),
+  exercises: row.exercises,
+  createdAt: stamp(row.createdAt),
+  updatedAt: stamp(row.updatedAt),
+  deleted: row.deleted,
+});
+
+const workoutFromDocument = (id: string, data: DocumentData): WorkoutRow => ({
+  id,
+  routineId: idOrNull(data.routineId),
+  name: text(data.name, LIMITS.gymName) || 'Workout',
+  day: isDayKey(data.day) ? data.day : '',
+  time: normalizeTime(data.time),
+  eventId: idOrNull(data.eventId),
+  planned: Boolean(data.planned),
+  startedAt: msOrNull(data.startedAt),
+  endedAt: msOrNull(data.endedAt),
+  doneAt: msOrNull(data.doneAt),
+  exercises: cleanExercises(data.exercises),
+  createdAt: millis(data.createdAt),
+  updatedAt: millis(data.updatedAt),
+  deleted: Boolean(data.deleted) || !isDayKey(data.day),
+});
+
 const dailyCheckToDocument = (row: DailyCheckRow): DocumentData => ({
   day: row.day,
   ticked: row.ticked,
@@ -466,12 +570,44 @@ const evaluationToDocument = (row: EvaluationRow): DocumentData => ({
   end: row.end,
   prompts: row.prompts,
   answers: row.answers,
+  ...(row.gym ? { gym: row.gym } : {}),
   savedAt: stamp(row.savedAt),
   updatedAt: stamp(row.updatedAt),
   deleted: row.deleted,
 });
 
+const count = (value: unknown): number => {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+};
+
+const dayStates = ['done', 'missed', 'planned', 'rest'] as const;
+
+const gymFromDocument = (value: unknown): GymRecap | undefined => {
+  if (!value || typeof value !== 'object') return undefined;
+  const raw = value as Record<string, unknown>;
+  const list = (entries: unknown, max: number) =>
+    (Array.isArray(entries) ? entries : [])
+      .filter((e): e is Record<string, unknown> => !!e && typeof e === 'object')
+      .slice(0, max);
+  const recap: GymRecap = {
+    planned: count(raw.planned),
+    plannedDone: count(raw.plannedDone),
+    extra: count(raw.extra),
+    minutes: count(raw.minutes),
+    sets: count(raw.sets),
+    bests: list(raw.bests, 10).map((b) => ({ name: text(b.name, LIMITS.gymName), kg: count(b.kg) })),
+  };
+  const days = list(raw.days, 7).flatMap((d) => {
+    const state = dayStates.find((s) => s === d.state);
+    return state && isDayKey(d.day) ? [{ day: d.day, state }] : [];
+  });
+  if (days.length) recap.days = days;
+  return recap;
+};
+
 const evaluationFromDocument = (id: string, data: DocumentData): EvaluationRow => ({
+  ...(gymFromDocument(data.gym) ? { gym: gymFromDocument(data.gym) } : {}),
   id,
   kind: data.kind === 'month' || data.kind === 'year' ? data.kind : 'week',
   start: isDayKey(data.start) ? data.start : '',
@@ -652,18 +788,49 @@ const todoItemFromDocument = (id: string, data: DocumentData): TodoItemRow => ({
   deleted: Boolean(data.deleted),
 });
 
+interface SyncedCollection {
+  name: string;
+  store: string;
+  run: (database: AfDatabase, uid: string, onPulled: (count: number) => void) => Promise<void>;
+}
+
+const synced = <Row extends { updatedAt: number }>(
+  name: string,
+  store: string,
+  toDocument: (row: Row) => DocumentData,
+  fromDocument: (id: string, data: DocumentData) => Row,
+  keyOf?: (row: Row) => string,
+): SyncedCollection => ({
+  name,
+  store,
+  run: (database, uid, onPulled) =>
+    syncCollection<Row>(database, uid, name, database.table(store), toDocument, fromDocument, keyOf, onPulled),
+});
+
 /**
- * Day records, keyed `YYYY-MM-DD` in Jakarta.
+ * Every synced collection, in the order a pass runs them.
  *
- * The one collection with no tombstones — a day is never deleted, only emptied
- * — so the pull has nothing to skip.
+ * Order matters in three places: sessions before their checklist items, and
+ * categories before events and task properties before task pages for the
+ * same reason: an event's colour resolves through its category, and a
+ * page's option values resolve through its property's option list, so
+ * pulling the dependent collection first would show everything unresolved
+ * until the next pass. The category/event ordering is inherited from the
+ * Flutter build; task properties/pages are new but follow the same rule.
  */
-const syncHabitDays = (database: AfDatabase, uid: string): Promise<void> =>
-  syncCollection<HabitDayRow>(
-    database,
-    uid,
+export const collections: readonly SyncedCollection[] = [
+  synced('sessions', 'proctorSessions', sessionToDocument, sessionFromDocument),
+  synced('checklistItems', 'checklistItems', itemToDocument, itemFromDocument),
+  synced('categories', 'categories', categoryToDocument, categoryFromDocument),
+  synced('events', 'calendarEvents', eventToDocument, eventFromDocument),
+  synced('gymRoutines', 'gymRoutines', gymRoutineToDocument, gymRoutineFromDocument),
+  synced('workouts', 'workouts', workoutToDocument, workoutFromDocument),
+  synced('habits', 'habits', habitToDocument, habitFromDocument),
+  // Day records, keyed `YYYY-MM-DD` in Jakarta. The one collection with no
+  // tombstones: a day is never deleted, only emptied.
+  synced<HabitDayRow>(
     'habitDays',
-    database.habitDays,
+    'habitDays',
     (row) => ({ completed: row.completed, updatedAt: stamp(row.updatedAt) }),
     (day, data) => ({
       day,
@@ -671,81 +838,64 @@ const syncHabitDays = (database: AfDatabase, uid: string): Promise<void> =>
       updatedAt: millis(data.updatedAt),
     }),
     (row) => row.day,
-  );
+  ),
+  synced('goals', 'goals', goalToDocument, goalFromDocument),
+  synced('listVersions', 'listVersions', listVersionToDocument, listVersionFromDocument),
+  synced('dayTypes', 'dayTypes', dayTypeToDocument, dayTypeFromDocument),
+  synced('dayRanges', 'dayRanges', dayRangeToDocument, dayRangeFromDocument),
+  synced('dailyChecks', 'dailyChecks', dailyCheckToDocument, dailyCheckFromDocument),
+  synced('evaluations', 'evaluations', evaluationToDocument, evaluationFromDocument),
+  synced('taskProperties', 'taskProperties', taskPropertyToDocument, taskPropertyFromDocument),
+  synced('taskPages', 'taskPages', taskPageToDocument, taskPageFromDocument),
+  synced('taskSections', 'taskSections', taskSectionToDocument, taskSectionFromDocument),
+  synced('taskSteps', 'taskSteps', taskStepToDocument, taskStepFromDocument),
+  synced('aiConversations', 'aiConversations', conversationToDocument, conversationFromDocument),
+  synced('settings', 'settings', settingsToDocument, settingsFromDocument),
+  synced('todoItems', 'todoItems', todoItemToDocument, todoItemFromDocument),
+];
 
-/**
- * Reconciles everything.
- *
- * Order matters in three places: sessions before their checklist items, and
- * categories before events and task properties before task pages for the
- * same reason — an event's colour resolves through its category, and a
- * page's option values resolve through its property's option list, so
- * pulling the dependent collection first would show everything unresolved
- * until the next pass. The category/event ordering is inherited from the
- * Flutter build; task properties/pages are new but follow the same rule.
- */
-export async function syncAll(uid: string): Promise<void> {
+/** Collections holding local rows newer than their last push. Local reads only. */
+export async function dirtyCollections(): Promise<Set<string>> {
   const database = db();
-  const failed: string[] = [];
+  const names = await Promise.all(
+    collections.map(async ({ name, store }) => {
+      const mark = await database.syncMarks.get(name);
+      if (!mark) return name;
+      const newer = await database.table(store).where('updatedAt').above(mark.pushedAt).count();
+      return newer > 0 ? name : null;
+    }),
+  );
+  return new Set(names.filter((name): name is string => name !== null));
+}
 
-  const run = async (name: string, task: () => Promise<void>) => {
+export interface SyncFailure extends Error {
+  failed: Map<string, string>;
+}
+
+/** Reconciles everything, or only the named collections. */
+export async function syncAll(
+  uid: string,
+  only?: ReadonlySet<string>,
+  onPulled: (count: number) => void = () => {},
+): Promise<void> {
+  const database = db();
+  const failed = new Map<string, string>();
+
+  for (const { name, run } of collections) {
+    if (only && !only.has(name)) continue;
     try {
-      await task();
+      await run(database, uid, onPulled);
     } catch (error) {
       console.error(`sync: ${name} failed`, error);
-      failed.push(`${name} (${error instanceof Error ? error.message : String(error)})`);
+      failed.set(name, error instanceof Error ? error.message : String(error));
     }
-  };
+  }
 
-  await run('sessions', () =>
-    syncCollection(database, uid, 'sessions', database.proctorSessions, sessionToDocument, sessionFromDocument),
-  );
-  await run('checklistItems', () =>
-    syncCollection(database, uid, 'checklistItems', database.checklistItems, itemToDocument, itemFromDocument),
-  );
-  await run('categories', () =>
-    syncCollection(database, uid, 'categories', database.categories, categoryToDocument, categoryFromDocument),
-  );
-  await run('events', () =>
-    syncCollection(database, uid, 'events', database.calendarEvents, eventToDocument, eventFromDocument),
-  );
-  await run('habits', () =>
-    syncCollection(database, uid, 'habits', database.habits, habitToDocument, habitFromDocument),
-  );
-  await run('habitDays', () => syncHabitDays(database, uid));
-  await run('goals', () =>
-    syncCollection(database, uid, 'goals', database.goals, goalToDocument, goalFromDocument),
-  );
-  await run('listVersions', () =>
-    syncCollection(database, uid, 'listVersions', database.listVersions, listVersionToDocument, listVersionFromDocument),
-  );
-  await run('dailyChecks', () =>
-    syncCollection(database, uid, 'dailyChecks', database.dailyChecks, dailyCheckToDocument, dailyCheckFromDocument),
-  );
-  await run('evaluations', () =>
-    syncCollection(database, uid, 'evaluations', database.evaluations, evaluationToDocument, evaluationFromDocument),
-  );
-  await run('taskProperties', () =>
-    syncCollection(database, uid, 'taskProperties', database.taskProperties, taskPropertyToDocument, taskPropertyFromDocument),
-  );
-  await run('taskPages', () =>
-    syncCollection(database, uid, 'taskPages', database.taskPages, taskPageToDocument, taskPageFromDocument),
-  );
-  await run('taskSections', () =>
-    syncCollection(database, uid, 'taskSections', database.taskSections, taskSectionToDocument, taskSectionFromDocument),
-  );
-  await run('taskSteps', () =>
-    syncCollection(database, uid, 'taskSteps', database.taskSteps, taskStepToDocument, taskStepFromDocument),
-  );
-  await run('aiConversations', () =>
-    syncCollection(database, uid, 'aiConversations', database.aiConversations, conversationToDocument, conversationFromDocument),
-  );
-  await run('settings', () =>
-    syncCollection(database, uid, 'settings', database.settings, settingsToDocument, settingsFromDocument),
-  );
-  await run('todoItems', () =>
-    syncCollection(database, uid, 'todoItems', database.todoItems, todoItemToDocument, todoItemFromDocument),
-  );
-
-  if (failed.length) throw new Error(`Sync failed for ${failed.join('; ')}`);
+  if (failed.size) {
+    const failure: SyncFailure = Object.assign(new Error(describeFailures(failed)), { failed });
+    throw failure;
+  }
 }
+
+export const describeFailures = (failed: ReadonlyMap<string, string>): string =>
+  `Sync failed for ${[...failed].map(([name, message]) => `${name} (${message})`).join('; ')}`;

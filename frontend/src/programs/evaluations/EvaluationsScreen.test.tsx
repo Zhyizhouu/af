@@ -72,3 +72,18 @@ describe('evaluations screen', () => {
     expect(await screen.findByText('Theirs')).toBeInTheDocument();
   });
 });
+
+describe('evaluation gym card', () => {
+  it('shows the week in seven named cells, and nothing on a saved evaluation without numbers', async () => {
+    await db().workouts.put({
+      id: 'w', routineId: null, name: 'Push', day: '2026-12-15', time: null, eventId: null, planned: true,
+      startedAt: null, endedAt: null, doneAt: 1, exercises: [], createdAt: 1, updatedAt: 1, deleted: false,
+    });
+    render(<EvaluationsScreen today={sunday} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Start' }));
+
+    expect(await screen.findByText('1 of 1 planned done')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Tue done' })).toBeInTheDocument();
+    expect(screen.getByText('Mon rest')).toBeInTheDocument();
+  });
+});

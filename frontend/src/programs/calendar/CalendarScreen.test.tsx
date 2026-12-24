@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
 import { fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import { readAgenda } from '../../data/agenda';
-import { openScope } from '../../data/db';
+import { db, openScope } from '../../data/db';
 import { todoInstant } from '../../data/overlap';
 import { keyFromDay } from '../habits/time';
 import { addTodo, listTodosForDay, listTodosInRange } from '../todo/store';
@@ -22,8 +22,9 @@ vi.mock('../todo/store', async (importOriginal) => {
   return { ...actual, listTodosInRange: vi.fn(actual.listTodosInRange) };
 });
 
+let admin = false;
 vi.mock('../../app/session', () => ({
-  useSession: () => ({ revision: 0, requestSync: () => {} }),
+  useSession: () => ({ revision: 0, requestSync: () => {}, admin }),
 }));
 
 const localToday = () => {
@@ -454,5 +455,81 @@ describe('CalendarScreen scheduled sessions', () => {
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Ideation' })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Task' })).toHaveTextContent('Launch');
+  });
+});
+
+describe('CalendarScreen day types', () => {
+  afterEach(() => {
+    admin = false;
+  });
+
+  it('offers Set days only to the admin, and names a marked day', async () => {
+    await db().dayTypes.put({ id: 'holiday', name: 'Holiday', toneIndex: 1, sortOrder: 1, createdAt: 1, updatedAt: 1, deleted: false });
+    await db().dayRanges.put({ id: 'r', typeId: 'holiday', start: today, end: today, createdAt: 1, updatedAt: 1, deleted: false });
+    const { unmount } = render(<CalendarScreen />);
+    expect(screen.queryByRole('button', { name: 'Set days' })).toBeNull();
+    unmount();
+
+    admin = true;
+    render(<CalendarScreen />);
+    expect(screen.getByRole('button', { name: 'Set days' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /, Holiday$/ })).toBeInTheDocument();
+  });
+
+  it('shows a legend instead of cell text when narrow', async () => {
+    admin = true;
+    window.innerWidth = 360;
+    await db().dayTypes.put({ id: 'holiday', name: 'Holiday', toneIndex: 1, sortOrder: 1, createdAt: 1, updatedAt: 1, deleted: false });
+    await db().dayRanges.put({ id: 'r', typeId: 'holiday', start: today, end: today, createdAt: 1, updatedAt: 1, deleted: false });
+    render(<CalendarScreen />);
+    const cell = await screen.findByRole('button', { name: /, Holiday$/ });
+    expect(cell).not.toHaveTextContent('Holiday');
+    expect(screen.getByRole('list', { name: 'Day types this month' })).toHaveTextContent('Holiday');
+  });
+});
+
+describe('CalendarScreen workouts', () => {
+  it('plans a workout from the event form as one to-do, and keeps it on a re-save', async () => {
+    render(<CalendarScreen />);
+    fireEvent.click(await screen.findByRole('button', { name: 'New event' }));
+    Element.prototype.hasPointerCapture = () => false;
+    Element.prototype.scrollIntoView = () => {};
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Leg day' } });
+    const trigger = screen.getByRole('combobox', { name: 'Workout' });
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('option', { name: 'Empty workout' }));
+    fireEvent.submit(screen.getByLabelText('Title').closest('form')!);
+
+    await waitFor(async () => expect(await db().workouts.count()).toBe(1));
+    const todos = (await db().todoItems.toArray()).filter((row) => row.text === 'Leg day');
+    expect(todos).toHaveLength(1);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Leg day/ })).toBeInTheDocument();
+      expect(screen.queryByRole('checkbox', { name: /Leg day/ })).toBeNull();
+      expect(screen.getByText('2 entries')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Leg day/ }));
+    expect(await screen.findByRole('link', { name: 'Start workout' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Workout' })).toHaveTextContent('Empty workout'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await db().workouts.count()).toBe(1);
+  });
+
+  it('shows a workout once in the time grid, and its to-do when it has no event', async () => {
+    await saveEvent({ title: 'Leg day', start: todoInstant(today, '14:00'), end: todoInstant(today, '15:00'), workout: 'empty' });
+    await saveEvent({ title: 'Back day', start: todoInstant(today, '16:00'), end: todoInstant(today, '17:00'), workout: 'empty' });
+    const back = (await db().calendarEvents.toArray()).find((row) => row.title === 'Back day')!;
+    await db().calendarEvents.update(back.id, { deleted: true });
+    render(<CalendarScreen />, { view: 'day' });
+
+    expect(await screen.findByRole('checkbox', { name: /Back day/ })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /^Leg day/ })).toBeInTheDocument();
+      expect(screen.queryByRole('checkbox', { name: /Leg day/ })).toBeNull();
+    });
   });
 });

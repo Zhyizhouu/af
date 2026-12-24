@@ -150,6 +150,28 @@ export interface ListVersionRow {
   deleted: boolean;
 }
 
+/** A kind of day with its own daily list. Normal is built in and has no row. */
+export interface DayTypeRow {
+  id: string;
+  name: string;
+  toneIndex: number;
+  sortOrder: number;
+  createdAt: number;
+  updatedAt: number;
+  deleted: boolean;
+}
+
+/** Jakarta day keys, inclusive. Where ranges overlap, the newest `createdAt` wins. */
+export interface DayRangeRow {
+  id: string;
+  typeId: string;
+  start: string;
+  end: string;
+  createdAt: number;
+  updatedAt: number;
+  deleted: boolean;
+}
+
 /** Ticks for one Jakarta day; the id is the day itself. */
 export interface DailyCheckRow {
   id: string;
@@ -160,6 +182,67 @@ export interface DailyCheckRow {
   deleted: boolean;
 }
 
+export type ExerciseKind = 'strength' | 'cardio';
+
+export interface RoutineExercise {
+  id: string;
+  name: string;
+  kind: ExerciseKind;
+  sets: number;
+}
+
+export interface GymRoutineRow {
+  id: string;
+  name: string;
+  exercises: RoutineExercise[];
+  sortOrder: number;
+  createdAt: number;
+  updatedAt: number;
+  deleted: boolean;
+}
+
+export interface WorkoutSet {
+  kg: number | null;
+  reps: number | null;
+  minutes: number | null;
+  km: number | null;
+  done: boolean;
+}
+
+export interface WorkoutExercise {
+  id: string;
+  name: string;
+  kind: ExerciseKind;
+  sets: WorkoutSet[];
+}
+
+export interface WorkoutRow {
+  id: string;
+  routineId: string | null;
+  name: string;
+  day: string;
+  time: string | null;
+  eventId: string | null;
+  planned: boolean;
+  startedAt: number | null;
+  endedAt: number | null;
+  doneAt: number | null;
+  exercises: WorkoutExercise[];
+  createdAt: number;
+  updatedAt: number;
+  deleted: boolean;
+}
+
+export interface GymRecap {
+  planned: number;
+  plannedDone: number;
+  extra: number;
+  minutes: number;
+  sets: number;
+  bests: { name: string; kg: number }[];
+  days?: { day: string; state: 'done' | 'missed' | 'planned' | 'rest' }[];
+}
+
 /** A saved (and then locked) weekly, monthly or yearly evaluation. */
 export interface EvaluationRow {
   id: string;
@@ -168,6 +251,7 @@ export interface EvaluationRow {
   end: string;
   prompts: string[];
   answers: string[];
+  gym?: GymRecap;
   savedAt: number;
   updatedAt: number;
   deleted: boolean;
@@ -351,7 +435,11 @@ export class AfDatabase extends Dexie {
   goals!: EntityTable<GoalRow, 'id'>;
   listVersions!: EntityTable<ListVersionRow, 'id'>;
   dailyChecks!: EntityTable<DailyCheckRow, 'id'>;
+  dayTypes!: EntityTable<DayTypeRow, 'id'>;
+  dayRanges!: EntityTable<DayRangeRow, 'id'>;
   evaluations!: EntityTable<EvaluationRow, 'id'>;
+  gymRoutines!: EntityTable<GymRoutineRow, 'id'>;
+  workouts!: EntityTable<WorkoutRow, 'id'>;
   aiConversations!: EntityTable<AiConversationRow, 'id'>;
   taskProperties!: EntityTable<TaskPropertyRow, 'id'>;
   taskPages!: EntityTable<TaskPageRow, 'id'>;
@@ -408,6 +496,14 @@ export class AfDatabase extends Dexie {
     this.version(10).stores({
       taskSections: 'id, taskId, sortOrder, updatedAt, deleted',
       taskSteps: 'id, taskId, sectionId, sortOrder, updatedAt, deleted',
+    });
+    this.version(11).stores({
+      dayTypes: 'id, sortOrder, updatedAt, deleted',
+      dayRanges: 'id, typeId, updatedAt, deleted',
+    });
+    this.version(12).stores({
+      gymRoutines: 'id, sortOrder, updatedAt, deleted',
+      workouts: 'id, day, eventId, routineId, updatedAt, deleted',
     });
   }
 }

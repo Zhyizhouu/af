@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db, openScope } from './db';
 import { readAgenda, readUpcomingEvents } from './agenda';
+import { saveEvent } from '../programs/calendar/store';
+import { toggleTodo } from '../programs/todo/store';
+import { todoIdOf, workoutForEvent } from './gym';
 import { dateValueFromKey } from '../programs/tasks/dateValue';
 import { addOption, createPage, listProperties, saveProperty, savePageValue } from '../programs/tasks/store';
 
@@ -117,5 +120,16 @@ describe('readUpcomingEvents', () => {
     const ids = (await readUpcomingEvents(1_000, 3_000)).map((entry) => entry.id);
 
     expect(ids).toEqual(['inside', 'sess', 'at-to']);
+  });
+});
+
+describe('workout events', () => {
+  it('reads an event as finished once its workout is done', async () => {
+    const start = new Date(5_000_000);
+    const event = await saveEvent({ title: 'Legs', start, end: new Date(8_600_000), workout: 'empty' });
+    const finished = async () => [(await readAgenda())[0]!.finished, (await readUpcomingEvents(0, 9_000_000))[0]!.finished];
+    expect(await finished()).toEqual([false, false]);
+    await toggleTodo(todoIdOf((await workoutForEvent(event.id))!.id));
+    expect(await finished()).toEqual([true, true]);
   });
 });

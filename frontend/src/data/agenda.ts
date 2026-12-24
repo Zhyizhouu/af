@@ -22,6 +22,7 @@ export interface AgendaEntry {
   allDay: boolean;
   category: string;
   finished: boolean;
+  workoutId?: string;
   /** Minutes before `start` to remind, 0 for none. */
   reminderMinutes: number;
 }
@@ -84,10 +85,24 @@ export const isPageDone = (page: TaskPageRow, properties: TaskPropertyRow[]): bo
   return isDoneOption(status, option);
 };
 
+export async function eventEntries(events: CalendarEventRow[]): Promise<AgendaEntry[]> {
+  const linked = await db()
+    .workouts.where('eventId')
+    .anyOf(events.map((row) => row.id))
+    .filter((row) => !row.deleted)
+    .toArray();
+  const byEvent = new Map(linked.map((row) => [row.eventId, row]));
+  return events.map((row) => {
+    const workout = byEvent.get(row.id);
+    const entry = entryFromEvent(row);
+    return workout ? { ...entry, workoutId: workout.id, finished: workout.doneAt !== null } : entry;
+  });
+}
+
 /**
  * Every live agenda entry, oldest first.
  *
- * Reads four whole tables. Task pages carry their dates in a free-form
+ * Reads four whole tables and the workouts of the events. Task pages carry their dates in a free-form
  * `values` map, so they have no date index and are always filtered in memory;
  * and a Dexie read returns whole rows, page bodies included, which only a
  * schema split could avoid. Callers that need just the near future (the
@@ -111,7 +126,7 @@ export async function readAgenda(): Promise<AgendaEntry[]> {
     }
   }
 
-  return [...events.map(entryFromEvent), ...sessions.map(entryFromSession), ...taskEntries].sort(
+  return [...(await eventEntries(events)), ...sessions.map(entryFromSession), ...taskEntries].sort(
     (a, b) => a.start.getTime() - b.start.getTime(),
   );
 }
@@ -127,7 +142,7 @@ export async function readUpcomingEvents(from: number, to: number): Promise<Agen
     db().calendarEvents.where('start').between(from, to, false, true).filter((row) => !row.deleted).toArray(),
     db().proctorSessions.where('dateTime').between(from, to, false, true).filter((row) => !row.deleted).toArray(),
   ]);
-  return [...events.map(entryFromEvent), ...sessions.map(entryFromSession)].sort(
+  return [...(await eventEntries(events)), ...sessions.map(entryFromSession)].sort(
     (a, b) => a.start.getTime() - b.start.getTime(),
   );
 }

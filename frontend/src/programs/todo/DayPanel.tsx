@@ -4,6 +4,7 @@ import { cn } from 'cn';
 import { Input } from '../../components/ui/input';
 import type { AgendaEntry } from '../../data/agenda';
 import type { TodoItemRow } from '../../data/db';
+import { workoutIdOf } from '../../data/gym';
 import { entryEnd } from '../../data/overlap';
 import { jakartaClock } from '../habits/time';
 import { addTodo, dragIndexes, setTodoTime, tickAllTodos } from './store';
@@ -46,6 +47,7 @@ export function DayPanel({
   const [showArchived, setShowArchived] = useState(false);
 
   const indexes = dragIndexes(open);
+  const tickable = open.filter((item) => !workoutIdOf(item.id)).length;
   const clashes = (item: TodoItemRow) => !narrow && !!item.time && metaOf(item.id).clash.length > 0;
   const blocks: ReactNode[] = [];
   for (let at = 0; at < open.length; ) {
@@ -81,9 +83,20 @@ export function DayPanel({
   return (
     <>
       <div data-todo-day={day} className={cn('surface-3d shrink-0 rounded-2xl p-5', over)}>
-        <div className="mb-3 flex items-center justify-between">
-          <span className="text-[15px] font-semibold">{title}</span>
-          {headerAction}
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <span className="shrink-0 text-[15px] font-semibold">{title}</span>
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+            {tickable >= 2 && (
+              <HoldButton
+                key={day}
+                action={`tick all ${tickable}`}
+                size="sm"
+                variant="outline"
+                onConfirm={() => void after(() => tickAllTodos(day))}
+              />
+            )}
+            {headerAction}
+          </div>
         </div>
 
         <AddForm variant="day" onAdd={(text, time) => after(() => addTodo(text, day, { time }))} />
@@ -94,16 +107,6 @@ export function DayPanel({
           </EmptyState>
         ) : (
           <ul className="m-0 mt-3 flex list-none flex-col gap-2 p-0">{blocks}</ul>
-        )}
-        {open.length >= 2 && (
-          <HoldButton
-            key={day}
-            action={`tick all ${open.length}`}
-            size="sm"
-            variant="outline"
-            className="mt-3"
-            onConfirm={() => void after(() => tickAllTodos(day))}
-          />
         )}
         {footer}
       </div>

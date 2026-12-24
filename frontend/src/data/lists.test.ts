@@ -53,4 +53,11 @@ describe('lists', () => {
       expect(versionAt(rows, day)?.id).toBe((await versionFor('daily', day))?.id);
     }
   });
+
+  it('keeps the list of a day type apart from Normal', async () => {
+    await saveListVersion('daily', sec('A'), 'onward', '2026-12-01');
+    await saveListVersion('daily:holiday', sec('H'), 'onward', '2026-12-01');
+    expect((await versionFor('daily', '2026-12-10'))!.sections[0]!.title).toBe('A');
+    expect((await versionFor('daily:holiday', '2026-12-10'))!.sections[0]!.title).toBe('H');
+  });
 });

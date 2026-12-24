@@ -10,8 +10,11 @@ import {
 } from 'react';
 import { db, defaultSettings, localScope, openScope, type SettingsRow } from '../data/db';
 import { readDashboardLayout } from '../programs/dashboard/layout';
-import { syncAll } from '../data/sync';
+import { describeFailures, dirtyCollections, syncAll, type SyncFailure } from '../data/sync';
+import { watchRemote } from '../data/live';
 import { ensureSeeds } from '../data/lists';
+import { ensureDayTypeSeeds } from '../data/dayTypes';
+import { reconcileWorkouts } from '../data/gym';
 import { archiveDueTasks } from '../programs/tasks/archive';
 import { createSyncQueue } from './syncQueue';
 import { cachedAdmin, isAdmin, signOutNow, watchAuth, type User } from '../data/firebase';
@@ -23,6 +26,10 @@ export type SyncStatus = 'signedOut' | 'idle' | 'syncing' | 'synced' | 'failed';
 const OPEN_TIMEOUT_MS = 10_000;
 const AUTO_SYNC_INTERVAL_MS = 3 * 60_000;
 const AUTO_SYNC_MIN_GAP_MS = 30_000;
+const WORKOUT_SETTLE_MS = 15_000;
+const EDIT_DEBOUNCE_MS = 800;
+const EDIT_MAX_WAIT_MS = 3_000;
+const WORKOUT_COLLECTIONS = ['events', 'todoItems', 'workouts'];
 
 /** Rejects if `promise` has not settled within `ms`, so a blocked database
  *  upgrade cannot hold the startup gate shut forever. */
@@ -103,10 +110,10 @@ const SessionContext = createContext<SessionValue | null>(null);
 /**
  * Who is signed in, which database is open, and when it last reconciled.
  *
- * Sync is explicit rather than continuous: it runs on sign-in, after local
- * writes (debounced), and on demand. A live Firestore listener would be nicer,
- * but AF is local-first — Dexie stays the source of truth for reads, so there
- * is nothing to stream into.
+ * A full sync runs on sign-in, on a timer, on reconnect and on demand. Local
+ * writes sync the dirty collections (debounced), and while the page is visible
+ * Firestore listeners name the collections another device changed. The
+ * listeners only trigger a sync: Dexie stays the source of truth for reads.
  */
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -118,7 +125,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [syncError, setSyncError] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
 
-  const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Set once the first sync for an account has settled; a new object restarts the watch. */
+  const [watching, setWatching] = useState<{ uid: string } | null>(null);
+
+  const debounce = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const firstEditAt = useRef<number | null>(null);
+  const stopWatching = useRef<() => void>(() => {});
+  const authTurn = useRef(0);
+  const failures = useRef(new Map<string, string>());
+  const generalError = useRef<string | null>(null);
   const uid = useRef<string | null>(null);
   const lastSyncAt = useRef(0);
 
@@ -133,42 +148,104 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     applySettings(next);
   }, []);
 
-  const runSync = useCallback(async () => {
+  const runSync = useCallback(async (only?: ReadonlySet<string>) => {
     const current = uid.current;
     if (!current) {
       setSyncStatus('signedOut');
       return;
     }
 
-    lastSyncAt.current = Date.now();
+    if (!only) lastSyncAt.current = Date.now();
     setSyncStatus('syncing');
-    try {
-      await syncAll(current);
-      await loadSettings();
-      setSyncStatus('synced');
-      setSyncError(null);
+    let covered = only;
+    let pulled = 0;
+    const onPulled = (count: number) => {
+      pulled += count;
+    };
+    const reload = async () => {
+      if (!covered || covered.has('settings')) await loadSettings();
       // Dexie is read through one-shot queries, so anything pulled down is
       // invisible until the views are told to look again.
       setRevision((n) => n + 1);
+    };
+    const settle = () => {
+      const error = generalError.current ?? (failures.current.size ? describeFailures(failures.current) : null);
+      setSyncStatus(error === null ? 'synced' : 'failed');
+      setSyncError(error);
+    };
+    try {
+      await syncAll(current, only, onPulled);
+      if (!only || WORKOUT_COLLECTIONS.some((name) => only.has(name))) {
+        const repaired = await reconcileWorkouts(WORKOUT_SETTLE_MS).catch((error) => {
+          console.error(error);
+          return 0;
+        });
+        if (repaired > 0) {
+          const dirty = await dirtyCollections();
+          if (covered) covered = new Set([...covered, ...dirty]);
+          await syncAll(current, dirty, onPulled);
+        }
+      }
+      if (covered) covered.forEach((name) => failures.current.delete(name));
+      else {
+        failures.current.clear();
+        generalError.current = null;
+      }
+      await reload();
+      settle();
     } catch (error) {
-      setSyncStatus('failed');
-      setSyncError(error instanceof Error ? error.message : String(error));
+      const failure = error as Partial<SyncFailure>;
+      if (failure.failed) {
+        if (covered) covered.forEach((name) => failures.current.delete(name));
+        else failures.current.clear();
+        failure.failed.forEach((message, name) => failures.current.set(name, message));
+        if (pulled > 0) await reload().catch(console.error);
+      } else {
+        generalError.current = error instanceof Error ? error.message : String(error);
+      }
+      settle();
     }
   }, [loadSettings]);
 
   const queue = useMemo(() => createSyncQueue(runSync), [runSync]);
-  const syncNow = queue.request;
+  const syncNow = useCallback(() => queue.request(), [queue]);
 
   /** Coalesces the burst of writes that a single user action produces. */
   const requestSync = useCallback(() => {
-    if (debounce.current) clearTimeout(debounce.current);
-    debounce.current = setTimeout(() => void syncNow(), 2000);
-  }, [syncNow]);
+    const now = Date.now();
+    firstEditAt.current ??= now;
+    clearTimeout(debounce.current);
+    debounce.current = setTimeout(
+      () => {
+        firstEditAt.current = null;
+        void Promise.resolve()
+          .then(() => dirtyCollections())
+          .then(
+            (names) => (names.size ? queue.request(names) : undefined),
+            (error) => {
+              console.error(error);
+              return queue.request();
+            },
+          );
+      },
+      Math.max(0, Math.min(EDIT_DEBOUNCE_MS, firstEditAt.current + EDIT_MAX_WAIT_MS - now)),
+    );
+  }, [queue]);
 
   useEffect(() => {
     return watchAuth((next) => {
+      const turn = ++authTurn.current;
+      stopWatching.current();
+      setWatching(null);
       void (async () => {
         await queue.idle().catch(() => undefined);
+        clearTimeout(debounce.current);
+        firstEditAt.current = null;
+        if (uid.current !== (next?.uid ?? null)) {
+          failures.current.clear();
+          generalError.current = null;
+          setSyncError(null);
+        }
         uid.current = next?.uid ?? null;
         let opened = false;
         try {
@@ -184,6 +261,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           if (next) {
             const seed = (admin: boolean) =>
               ensureSeeds(admin)
+                .then(() => ensureDayTypeSeeds(admin))
                 .then(() => uid.current === next.uid && setRevision((n) => n + 1))
                 .catch(console.error);
             void seed(cached);
@@ -210,8 +288,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           setRevision((n) => n + 1);
         }
         if (!opened) return;
-        if (next) await syncNow();
-        else setSyncStatus('signedOut');
+        if (!next) {
+          setSyncStatus('signedOut');
+          return;
+        }
+        await syncNow();
+        if (turn === authTurn.current) setWatching({ uid: next.uid });
       })();
     });
   }, [queue, syncNow, loadSettings]);
@@ -233,12 +315,28 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     };
   }, [user, startupError, syncNow]);
 
-  useEffect(
-    () => () => {
-      if (debounce.current) clearTimeout(debounce.current);
-    },
-    [],
-  );
+  useEffect(() => {
+    if (!watching) return;
+    let unwatch: (() => void) | null = null;
+    const detach = () => {
+      unwatch?.();
+      unwatch = null;
+    };
+    const follow = () => {
+      if (document.visibilityState !== 'visible') detach();
+      else unwatch ??= watchRemote(watching.uid, (names) => void queue.request(names));
+    };
+    const stop = () => {
+      document.removeEventListener('visibilitychange', follow);
+      detach();
+    };
+    document.addEventListener('visibilitychange', follow);
+    stopWatching.current = stop;
+    follow();
+    return stop;
+  }, [watching, queue]);
+
+  useEffect(() => () => clearTimeout(debounce.current), []);
 
   const signOut = useCallback(async () => {
     await signOutNow();

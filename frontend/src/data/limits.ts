@@ -10,7 +10,19 @@ export const LIMITS = {
   notes: 20,
   prompts: 20,
   ticks: 2000,
+  typeName: 40,
+  rangeDays: 366,
+  gymName: 80,
+  exercises: 30,
+  sets: 20,
 } as const;
+
+const WORKOUT_TODO = 'workout-';
+
+export const todoIdOf = (workoutId: string): string => `${WORKOUT_TODO}${workoutId}`;
+
+export const workoutIdOf = (todoId: string): string | null =>
+  todoId.startsWith(WORKOUT_TODO) ? todoId.slice(WORKOUT_TODO.length) : null;
 
 export const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
 

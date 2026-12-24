@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from '../../../app/session';
 import { dayScore } from '../../../data/dailyChecks';
-import { versionFor } from '../../../data/lists';
-import { entryFromEvent, entryFromSession, type AgendaEntry } from '../../../data/agenda';
+import { dailyVersionFor } from '../../../data/dayTypes';
+import { entryFromSession, eventEntries, type AgendaEntry } from '../../../data/agenda';
 import { db } from '../../../data/db';
 import { nearestSession, sessionLabel } from '../../checklists/store';
 import { listHabits, readDays } from '../../habits/store';
@@ -21,7 +21,7 @@ async function readWindow(now: Date): Promise<AgendaEntry[]> {
     db().calendarEvents.where('start').between(from, to, true, false).filter((row) => !row.deleted).toArray(),
     db().proctorSessions.where('dateTime').between(from, to, true, false).filter((row) => !row.deleted).toArray(),
   ]);
-  return [...events.map(entryFromEvent), ...sessions.map(entryFromSession)].sort(
+  return [...(await eventEntries(events)), ...sessions.map(entryFromSession)].sort(
     (a, b) => a.start.getTime() - b.start.getTime(),
   );
 }
@@ -53,7 +53,7 @@ async function readTasks(): Promise<DeskTask[]> {
 }
 
 async function readDaily(day: string): Promise<DeskDaily | null> {
-  if (!(await versionFor('daily', day))) return null;
+  if (!(await dailyVersionFor(day))) return null;
   const score = await dayScore(day);
   return {
     ticked: score.ticked,

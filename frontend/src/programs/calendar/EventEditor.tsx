@@ -20,6 +20,7 @@ import {
   SelectValue,
 } from '../../components/ui/select';
 import type { AgendaEntry } from '../../data/agenda';
+import { EMPTY_WORKOUT } from '../../data/gym';
 import { notificationPermission, requestNotificationPermission } from '../../data/notifications';
 import { reminderOptions } from '../../data/reminders';
 import { suggestCategory, type EventCategory } from './categories';
@@ -28,6 +29,8 @@ import { taskProgress } from '../tasks/sections';
 import { stateText } from '../tasks/SessionSteps';
 
 const NO_TASK = '__none';
+const NO_WORKOUT = '__none';
+const NO_ROUTINES: readonly { id: string; name: string }[] = [];
 const NO_HISTORY: readonly { title: string; category: string; start: Date }[] = [];
 
 interface SectionOption {
@@ -61,6 +64,9 @@ export function EventEditor({
   initialTask = null,
   initialSectionIds = [],
   history = NO_HISTORY,
+  routines = NO_ROUTINES,
+  initialWorkout = null,
+  workoutLocked = false,
   onSave,
   onCancel,
   onDelete,
@@ -72,6 +78,9 @@ export function EventEditor({
   initialTask?: string | null;
   initialSectionIds?: string[];
   history?: typeof NO_HISTORY;
+  routines?: typeof NO_ROUTINES;
+  initialWorkout?: string | null;
+  workoutLocked?: boolean;
   onSave: (input: {
     title: string;
     start: Date;
@@ -82,6 +91,7 @@ export function EventEditor({
     reminderMinutes: number;
     taskId: string | null;
     sectionIds: string[];
+    workout?: string | null;
   }) => void | Promise<void>;
   onCancel: () => void;
   onDelete?: () => void;
@@ -115,6 +125,21 @@ export function EventEditor({
   const [taskId, setTaskId] = useState<string | null>(initialTask);
   const [sectionIds, setSectionIds] = useState<string[]>(initialSectionIds);
   const [options, setOptions] = useState<SectionOption[]>([]);
+  const [workout, setWorkout] = useState<string | null>(initialWorkout);
+  const autoTitle = useRef<string | null>(null);
+  const pickWorkout = (value: string) => {
+    const next = value === NO_WORKOUT ? null : value;
+    setWorkout(next);
+    if (!next) return;
+    setTaskId(null);
+    setSectionIds([]);
+    const name = routines.find((routine) => routine.id === next)?.name;
+    if (name && (!title.trim() || title === autoTitle.current)) {
+      autoTitle.current = name;
+      setTitle(name);
+    }
+  };
+  const unknownRoutine = workout && workout !== EMPTY_WORKOUT && !routines.some((routine) => routine.id === workout);
 
   useEffect(() => {
     if (!taskId) {
@@ -138,8 +163,8 @@ export function EventEditor({
 
   const readOnly = initial?.kind === 'session';
 
-  const suggestion = clicked === null ? suggestCategory(title, history, categories) : null;
-  const category = clicked ?? suggestion ?? 'other';
+  const suggestion = clicked === null && !workout ? suggestCategory(title, history, categories) : null;
+  const category = clicked ?? (workout ? 'health' : suggestion) ?? 'other';
 
   const valid =
     !!title.trim() &&
@@ -164,6 +189,7 @@ export function EventEditor({
         reminderMinutes,
         taskId,
         sectionIds: taskId ? sectionIds : [],
+        workout: workoutLocked || (workout === null && initialWorkout === null) ? undefined : workout,
       });
     } finally {
       saving.current = false;
@@ -302,9 +328,11 @@ export function EventEditor({
                 </Label>
                 <Select
                   value={taskId ?? NO_TASK}
+                  disabled={workoutLocked}
                   onValueChange={(value) => {
                     setTaskId(value === NO_TASK ? null : value);
                     setSectionIds([]);
+                    if (value !== NO_TASK) setWorkout(null);
                   }}
                 >
                   <SelectTrigger id="event-task" className="inset-field w-full rounded-[10px]">
@@ -362,6 +390,30 @@ export function EventEditor({
                       </div>
                     ))}
                   </div>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="event-workout" className="text-[12px] text-muted-foreground">
+                  Workout
+                </Label>
+                <Select value={workout ?? NO_WORKOUT} disabled={workoutLocked} onValueChange={pickWorkout}>
+                  <SelectTrigger id="event-workout" className="inset-field w-full rounded-[10px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_WORKOUT}>None</SelectItem>
+                    {routines.map((routine) => (
+                      <SelectItem key={routine.id} value={routine.id}>
+                        {routine.name}
+                      </SelectItem>
+                    ))}
+                    {unknownRoutine && <SelectItem value={workout}>Deleted routine</SelectItem>}
+                    <SelectItem value={EMPTY_WORKOUT}>Empty workout</SelectItem>
+                  </SelectContent>
+                </Select>
+                {workoutLocked && (
+                  <p className="text-xs text-muted-foreground">This workout has been started, so it cannot change.</p>
                 )}
               </div>
 

@@ -9,9 +9,10 @@ import type { ListVersionRow } from '../../data/db';
 import { getDailyCheck, isDayEditable, setDailyNote, toggleDailyItem } from '../../data/dailyChecks';
 import { listEvaluations } from '../../data/evaluations';
 import { LIMITS } from '../../data/limits';
-import { versionFor } from '../../data/lists';
+import { dailyVersionFor, loadDayData, markOn } from '../../data/dayTypes';
 import { toneColor } from '../../data/tones';
 import { dayLabel, jakartaDayKey, msUntilJakartaMidnight } from '../habits/time';
+import { DayTypeLabel } from './DayTypeLabel';
 
 const head = 'text-[11px] font-bold uppercase tracking-[0.06em] text-muted-foreground';
 
@@ -110,19 +111,19 @@ function DayNote({ day, today, editable, initial }: { day: string; today: string
   );
 }
 
-export function DailyList({ day, compact = false, onChange }: { day: string; compact?: boolean; onChange?: () => void }) {
+export function DailyList({ day, compact = false, onChange, reloadKey = 0 }: { day: string; compact?: boolean; onChange?: () => void; reloadKey?: number }) {
   const { revision, requestSync } = useSession();
   const today = useJakartaToday();
-  const [loaded, setLoaded] = useState<{ version: ListVersionRow | undefined; ticked: string[]; note: string; editable: boolean; day: string } | null>(null);
+  const [loaded, setLoaded] = useState<{ version: ListVersionRow | undefined; ticked: string[]; note: string; editable: boolean; day: string; mark: string | null } | null>(null);
 
   const reload = useCallback(async () => {
-    const [version, check, saved] = await Promise.all([versionFor('daily', day), getDailyCheck(day), listEvaluations()]);
-    setLoaded({ version, ticked: check?.ticked ?? [], note: check?.note ?? '', editable: isDayEditable(day, today, saved), day });
+    const [version, check, saved, { types, ranges }] = await Promise.all([dailyVersionFor(day), getDailyCheck(day), listEvaluations(), loadDayData()]);
+    setLoaded({ version, ticked: check?.ticked ?? [], note: check?.note ?? '', editable: isDayEditable(day, today, saved), day, mark: markOn(ranges, types, day) });
   }, [day, today]);
 
   useEffect(() => {
     void reload();
-  }, [reload, revision]);
+  }, [reload, revision, reloadKey]);
 
   if (!loaded || loaded.day !== day) return <Reveal loading rows={4}>{null}</Reveal>;
   const { version, editable } = loaded;
@@ -189,6 +190,7 @@ export function DailyList({ day, compact = false, onChange }: { day: string; com
 
   return (
     <Reveal loading={false} className="flex flex-col gap-3.5">
+      <DayTypeLabel text={loaded.mark} />
       <div className="flex items-center gap-3">
         <span className="text-[13px]">
           <span className="af-mono">{done}</span> of <span className="af-mono">{total}</span>

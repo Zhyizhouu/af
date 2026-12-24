@@ -6,6 +6,7 @@ import { ChecklistsScreen } from '../programs/checklists/ChecklistsScreen';
 import { DailyScreen } from '../programs/daily/DailyScreen';
 import { EvaluationsScreen } from '../programs/evaluations/EvaluationsScreen';
 import { SetupScreen } from '../programs/setup/SetupScreen';
+import { GymScreen } from '../programs/gym/GymScreen';
 import { HabitsScreen } from '../programs/habits/HabitsScreen';
 import { QrScreen } from '../programs/qr/QrScreen';
 import { TasksScreen } from '../programs/tasks/TasksScreen';
@@ -43,6 +44,8 @@ export function renderProgram(program: Program, options: PaneOptions) {
       return <EvaluationsScreen />;
     case 'habits':
       return <HabitsScreen />;
+    case 'gym':
+      return <GymScreen />;
     case 'tasks':
       return <TasksScreen paneWidth={options.paneWidth} />;
     case 'audio':

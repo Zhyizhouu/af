@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { db, openScope } from '../../data/db';
 import { todoInstant } from '../../data/overlap';
 import { createPage } from '../tasks/store';
+import { MemoryRouter } from 'react-router-dom';
+import { saveEvent } from '../calendar/store';
 import { dayFromKey, jakartaDayKey, keyFromDay, weekStartKey } from '../habits/time';
 import { addTodo, listTodosForDay, listTodosInRange, toggleTodo } from './store';
 import { TodoScreen } from './TodoScreen';
@@ -336,10 +338,33 @@ describe('TodoScreen tick all', () => {
     await addTodo('Second open', today);
     render(<TodoScreen />);
 
-    fireEvent.pointerDown(await screen.findByRole('button', { name: /^Hold to tick all 2/ }));
+    const tickAll = await screen.findByRole('button', { name: /^Hold to tick all 2/ });
+    expect(tickAll.compareDocumentPosition(screen.getByText('First open')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.pointerDown(tickAll);
 
     expect(await screen.findByText('Nothing open on this day.', {}, { timeout: 2000 })).toBeInTheDocument();
     expect((await listTodosForDay(today)).every((item) => item.checked)).toBe(true);
+  });
+
+  it('leaves a workout open and out of the count', async () => {
+    const today = jakartaDayKey();
+    for (const item of await listTodosForDay(today)) await db().todoItems.delete(item.id);
+    await saveEvent({ title: 'Leg day', start: todoInstant(today, '10:00'), end: todoInstant(today, '11:00'), workout: 'empty' });
+    await addTodo('First open', today);
+    await addTodo('Second open', today);
+    render(
+      <MemoryRouter>
+        <TodoScreen />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole('link', { name: 'Start Leg day' })).toBeInTheDocument();
+    fireEvent.pointerDown(screen.getByRole('button', { name: /^Hold to tick all 2/ }));
+
+    await waitFor(async () => expect((await listTodosForDay(today)).filter((row) => row.checked)).toHaveLength(2), {
+      timeout: 2000,
+    });
+    expect((await db().workouts.toArray())[0]!.doneAt).toBeNull();
   });
 
   it('offers no tick all for a single open item', async () => {

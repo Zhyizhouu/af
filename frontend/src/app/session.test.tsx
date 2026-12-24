@@ -11,6 +11,10 @@ const h = vi.hoisted(() => ({
   isAdmin: vi.fn(async () => false),
   ensureSeeds: vi.fn(async () => undefined),
   archiveDueTasks: vi.fn(async () => 0),
+  dirtyCollections: vi.fn(async () => new Set<string>()),
+  reconcileWorkouts: vi.fn(async () => 0),
+  watchRemote: vi.fn(),
+  unwatch: vi.fn(),
 }));
 
 vi.mock('./fonts', () => ({ loadFont: h.loadFont }));
@@ -37,16 +41,27 @@ vi.mock('../data/db', async () => {
 });
 
 vi.mock('../data/lists', () => ({ ensureSeeds: h.ensureSeeds }));
+vi.mock('../data/gym', () => ({ reconcileWorkouts: h.reconcileWorkouts }));
+vi.mock('../data/live', () => ({ watchRemote: h.watchRemote }));
+vi.mock('../data/dayTypes', () => ({ ensureDayTypeSeeds: async () => undefined }));
 
 vi.mock('../programs/tasks/archive', () => ({ archiveDueTasks: h.archiveDueTasks }));
 
-vi.mock('../data/sync', () => ({ syncAll: h.syncAll }));
+vi.mock('../data/sync', () => ({
+  syncAll: h.syncAll,
+  dirtyCollections: h.dirtyCollections,
+  describeFailures: (failed: Map<string, string>) =>
+    `Sync failed for ${[...failed].map(([name, message]) => `${name} (${message})`).join('; ')}`,
+}));
 
 const MESSAGE =
   'reAFresh could not open its data on this device. Another reAFresh tab or the Home Screen app may be holding it open. Close them, then reload.';
 
+let session: ReturnType<typeof useSession>;
+
 function Probe() {
-  const { ready, startupError, admin } = useSession();
+  session = useSession();
+  const { ready, startupError, admin } = session;
   return (
     <div>
       <span data-testid="ready">{String(ready)}</span>
@@ -80,6 +95,10 @@ describe('SessionProvider startup', () => {
     h.isAdmin.mockReset().mockResolvedValue(false);
     h.ensureSeeds.mockReset().mockResolvedValue(undefined);
     h.archiveDueTasks.mockReset().mockResolvedValue(0);
+    h.dirtyCollections.mockReset().mockResolvedValue(new Set());
+    h.reconcileWorkouts.mockReset().mockResolvedValue(0);
+    h.unwatch.mockReset();
+    h.watchRemote.mockReset().mockReturnValue(h.unwatch);
     localStorage.clear();
     vi.spyOn(console, 'error').mockImplementation(() => {});
   });
@@ -238,6 +257,129 @@ describe('SessionProvider startup', () => {
       await advance(3 * 60_000);
       window.dispatchEvent(new Event('online'));
       expect(h.syncAll).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('live sync', () => {
+    const setVisibility = (state: string) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+      return act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+    };
+
+    afterEach(() => {
+      delete (document as unknown as Record<string, unknown>).visibilityState;
+    });
+
+    const advance = (ms: number) =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+
+    async function open() {
+      h.openScope.mockResolvedValue(undefined);
+      await setVisibility('visible');
+      await signIn();
+      await advance(0);
+      h.syncAll.mockClear();
+      h.reconcileWorkouts.mockClear();
+    }
+
+    const remoteChange = (...names: string[]) =>
+      act(async () => {
+        (h.watchRemote.mock.lastCall![1] as (n: Set<string>) => void)(new Set(names));
+      });
+
+    it('watches only after the first sync has settled', async () => {
+      let finish!: () => void;
+      h.syncAll.mockReturnValueOnce(new Promise<void>((done) => (finish = done)));
+      h.openScope.mockResolvedValue(undefined);
+      await setVisibility('visible');
+      await signIn();
+      await advance(0);
+      expect(h.watchRemote).not.toHaveBeenCalled();
+      await act(async () => finish());
+      expect(h.watchRemote).toHaveBeenCalledExactlyOnceWith('u1', expect.any(Function));
+    });
+
+    it('detaches when hidden and attaches again when visible', async () => {
+      await open();
+      await setVisibility('hidden');
+      expect(h.unwatch).toHaveBeenCalledTimes(1);
+      await setVisibility('visible');
+      expect(h.watchRemote).toHaveBeenCalledTimes(2);
+    });
+
+    it('detaches on sign-out before the scope swaps and stays detached', async () => {
+      await open();
+      const order: string[] = [];
+      h.unwatch.mockImplementation(() => order.push('unwatch'));
+      h.openScope.mockReset().mockImplementation(async () => void order.push('open'));
+      await act(async () => {
+        h.authCb!(null);
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(order).toEqual(['unwatch', 'open']);
+      await setVisibility('visible');
+      expect(h.watchRemote).toHaveBeenCalledTimes(1);
+    });
+
+    it('syncs only the collections a remote change names, at once', async () => {
+      await open();
+      await remoteChange('habits');
+      expect(h.syncAll.mock.calls).toEqual([['u1', new Set(['habits']), expect.any(Function)]]);
+      expect(h.reconcileWorkouts).not.toHaveBeenCalled();
+    });
+
+    it('pushes a workout repair once, as the dirty collections', async () => {
+      await open();
+      h.reconcileWorkouts.mockResolvedValue(1);
+      h.dirtyCollections.mockResolvedValue(new Set(['todoItems']));
+      await remoteChange('workouts');
+      expect(h.syncAll.mock.calls).toEqual([
+        ['u1', new Set(['workouts']), expect.any(Function)],
+        ['u1', new Set(['todoItems']), expect.any(Function)],
+      ]);
+      expect(h.reconcileWorkouts).toHaveBeenCalledTimes(1);
+    });
+
+    it('syncs dirty collections 800 ms after an edit, and within 3 s under steady typing', async () => {
+      await open();
+      h.dirtyCollections.mockResolvedValue(new Set(['goals']));
+      await act(async () => session.requestSync());
+      await advance(799);
+      expect(h.syncAll).not.toHaveBeenCalled();
+      await advance(1);
+      expect(h.syncAll.mock.calls).toEqual([['u1', new Set(['goals']), expect.any(Function)]]);
+
+      h.syncAll.mockClear();
+      for (let typed = 0; typed < 3000; typed += 500) {
+        await act(async () => session.requestSync());
+        await advance(500);
+      }
+      expect(h.syncAll).toHaveBeenCalledTimes(1);
+      await act(async () => session.requestSync());
+      await advance(800);
+      expect(h.syncAll).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps an error until the failed collection succeeds, and shows what did arrive', async () => {
+      await open();
+      const revision = session.revision;
+      h.syncAll.mockImplementationOnce(async (_uid, _only, onPulled: (n: number) => void) => {
+        onPulled(2);
+        throw Object.assign(new Error('x'), { failed: new Map([['goals', 'denied']]) });
+      });
+      await act(() => session.syncNow());
+      expect(session.syncStatus).toBe('failed');
+      expect(session.revision).toBe(revision + 1);
+      await remoteChange('habits');
+      expect(session.syncStatus).toBe('failed');
+      expect(session.syncError).toBe('Sync failed for goals (denied)');
+      await remoteChange('goals');
+      expect(session.syncStatus).toBe('synced');
+      expect(session.syncError).toBeNull();
     });
   });
 });

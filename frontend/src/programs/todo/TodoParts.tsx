@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { cn } from 'cn';
 import { Button } from '../../components/ui/button';
 import { Checkbox } from '../../components/ui/checkbox';
 import { Input } from '../../components/ui/input';
 import type { AgendaEntry } from '../../data/agenda';
-import type { TodoItemRow } from '../../data/db';
+import type { TodoItemRow, WorkoutRow } from '../../data/db';
+import { getWorkout, workoutIdOf } from '../../data/gym';
 import { StepMark } from './StepMark';
 import { deleteTodo, toggleTodo, type TodoWithStep } from './store';
 import type { After } from './useTodoDrag';
@@ -26,6 +28,30 @@ export function DuringChip({ clash }: { clash: AgendaEntry[] }) {
       <span aria-hidden className="size-2 shrink-0 rounded-[2px] bg-[var(--af-accent)]" />
       <span className="truncate">{`during ${first.title}${clash.length > 1 ? ` +${clash.length - 1}` : ''}`}</span>
     </span>
+  );
+}
+
+export function WorkoutLink({ todo }: { todo: TodoItemRow }) {
+  const id = workoutIdOf(todo.id);
+  const [workout, setWorkout] = useState<WorkoutRow>();
+
+  useEffect(() => {
+    if (!id) return;
+    let cancelled = false;
+    void getWorkout(id).then((row) => !cancelled && setWorkout(row));
+    return () => {
+      cancelled = true;
+    };
+  }, [id, todo]);
+
+  if (!id || !workout) return null;
+  const label = workout.doneAt !== null ? 'Open' : workout.startedAt !== null ? 'Continue' : 'Start';
+  return (
+    <Button asChild variant="outline" size="xs" className="shrink-0">
+      <Link to="/gym" state={{ workoutId: id }} aria-label={`${label} ${todo.text}`} draggable={false}>
+        {label}
+      </Link>
+    </Button>
   );
 }
 
@@ -124,21 +150,24 @@ export function RowCells({
         aria-label={item.text}
         className={checkClasses[variant]}
       />
-      <div className={cn('min-w-0', week && 'flex-1')}>
-        {week ? (
-          <div className="text-sm [overflow-wrap:anywhere]">
-            {item.time && <span className="mr-1.5 font-semibold text-muted-foreground tabular-nums">{item.time}</span>}
-            <span className={cn(item.checked && 'is-done-text')}>{item.text}</span>
-          </div>
-        ) : (
-          <span className={cn('block truncate text-sm', item.checked && 'is-done-text')}>{item.text}</span>
-        )}
-        {(meta.task || chip) && (
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
-            {meta.task && <StepMark task={meta.task} compact={week} />}
-            {chip && <DuringChip clash={meta.clash} />}
-          </div>
-        )}
+      <div className={cn('flex min-w-0 items-start gap-2', week && 'flex-1')}>
+        <div className="min-w-0 flex-1">
+          {week ? (
+            <div className="text-sm [overflow-wrap:anywhere]">
+              {item.time && <span className="mr-1.5 font-semibold text-muted-foreground tabular-nums">{item.time}</span>}
+              <span className={cn(item.checked && 'is-done-text')}>{item.text}</span>
+            </div>
+          ) : (
+            <span className={cn('block truncate text-sm', item.checked && 'is-done-text')}>{item.text}</span>
+          )}
+          {(meta.task || chip) && (
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
+              {meta.task && <StepMark task={meta.task} compact={week} />}
+              {chip && <DuringChip clash={meta.clash} />}
+            </div>
+          )}
+        </div>
+        <WorkoutLink todo={item} />
       </div>
       <Button
         variant="ghost"

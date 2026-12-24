@@ -3,6 +3,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { db, openScope } from '../../data/db';
 import { jakartaDayKey } from '../habits/time';
 import { ensureSeeds } from '../../data/lists';
+import { addRange, ensureDayTypeSeeds, loadDayData, typeIdAt } from '../../data/dayTypes';
+import { saveEvaluation } from '../../data/evaluations';
 import { SetupScreen } from './SetupScreen';
 
 let admin = true;
@@ -105,5 +107,42 @@ describe('SetupScreen', () => {
     title.focus();
     expect(fireEvent.keyDown(title, { key: 'Enter' })).toBe(false);
     expect(title.closest('section')!.querySelector('[data-item]')).toHaveFocus();
+  });
+
+  it('shows Normal for a type with no list until it is saved', async () => {
+    await ensureDayTypeSeeds(true);
+    render(<SetupScreen />);
+    await screen.findAllByLabelText(/^Item 1 in /);
+    fireEvent.click(await screen.findByRole('button', { name: 'Holiday' }));
+    expect(await screen.findByText('Same as Normal until you save changes')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    await editFirstItem();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'From today onward' }));
+    await waitFor(async () => {
+      const saved = await db().listVersions.where('list').equals('daily:holiday').toArray();
+      expect(saved[0]?.sections[0]!.items[0]!.label).toBe('Changed item');
+    });
+    expect((await rows()).every((r) => r.sections[0]!.items[0]!.label !== 'Changed item')).toBe(true);
+  });
+
+  it('asks before switching type with unsaved edits', async () => {
+    await ensureDayTypeSeeds(true);
+    render(<SetupScreen />);
+    await editFirstItem();
+    fireEvent.click(await screen.findByRole('button', { name: 'Holiday' }));
+    expect(await screen.findByText('Discard your changes?')).toBeInTheDocument();
+  });
+
+  it('deleting a type keeps today when a saved evaluation covers it', async () => {
+    await ensureDayTypeSeeds(true);
+    await addRange({ typeId: 'holiday', start: today(), end: today() }, today());
+    await saveEvaluation({ kind: 'week', start: today(), end: today(), prompts: ['p'], answers: ['a'] });
+    render(<SetupScreen />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Holiday' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete type' }));
+    await waitFor(async () => expect((await db().dayTypes.get('holiday'))!.deleted).toBe(true));
+    expect(typeIdAt((await loadDayData()).ranges, today())).toBe('holiday');
   });
 });

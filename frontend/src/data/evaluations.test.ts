@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { openScope } from './db';
-import { firstTickedDay, listEvaluations, pendingEvaluations, periodBars, saveEvaluation } from './evaluations';
+import { db, openScope } from './db';
+import { addRange, deleteDayType, editRange, endRange, ensureDayTypeSeeds, loadDayData, typeIdAt } from './dayTypes';
+import { firstOpenDay, firstTickedDay, listEvaluations, pendingEvaluations, periodBars, saveEvaluation } from './evaluations';
 import { setDailyNote, toggleDailyItem } from './dailyChecks';
 import { saveListVersion } from './lists';
 
@@ -63,5 +64,45 @@ describe('evaluations', () => {
   it('refuses a second save', async () => {
     await saveEvaluation(week);
     await expect(saveEvaluation(week)).rejects.toThrow('already saved');
+  });
+
+  it('scores each day of a week against its own type', async () => {
+    await saveListVersion('daily', [{ id: 's', title: 'S', items: [{ id: 'a', label: 'a' }], notes: [] }], 'onward', '2026-12-01');
+    await saveListVersion('daily:holiday', [{ id: 's', title: 'S', items: [{ id: 'a', label: 'a' }, { id: 'b', label: 'b' }], notes: [] }], 'onward', '2026-12-01');
+    await db().dayRanges.put({ id: 'r', typeId: 'holiday', start: '2026-12-15', end: '2026-12-16', createdAt: 1, updatedAt: 1, deleted: false });
+    const bars = await periodBars('week', '2026-12-14', '2026-12-20', '2026-12-20');
+    expect(bars.slice(0, 4).map((b) => b.total)).toEqual([1, 2, 2, 1]);
+  });
+
+  it('keeps today as it is once a saved evaluation covers it', async () => {
+    await ensureDayTypeSeeds(true);
+    const today = '2026-12-20';
+    const held = await addRange({ typeId: 'holiday', start: today, end: '2026-12-25' }, today);
+    await saveEvaluation(week);
+    const open = firstOpenDay(today, await listEvaluations());
+    expect(open).toBe('2026-12-21');
+    const actions = [
+      () => addRange({ typeId: 'exam', start: today, end: '2026-12-23' }, open),
+      () => editRange(held.id, { typeId: 'exam', start: today, end: '2026-12-24' }, open),
+      () => endRange(held.id, open),
+      () => deleteDayType('exam', open),
+      () => deleteDayType('holiday', open),
+    ];
+    for (const action of actions) {
+      await action();
+      expect(typeIdAt((await loadDayData()).ranges, today)).toBe('holiday');
+    }
+  });
+
+  it('leaves today open without a covering evaluation', async () => {
+    await ensureDayTypeSeeds(true);
+    const today = '2026-12-21';
+    await saveEvaluation(week);
+    const open = firstOpenDay(today, await listEvaluations());
+    expect(open).toBe(today);
+    const row = await addRange({ typeId: 'holiday', start: today, end: today }, open);
+    expect(typeIdAt((await loadDayData()).ranges, today)).toBe('holiday');
+    await endRange(row.id, open);
+    expect(typeIdAt((await loadDayData()).ranges, today)).toBe('normal');
   });
 });

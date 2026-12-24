@@ -180,3 +180,55 @@ describe('EventEditor category and submit', () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 });
+
+describe('EventEditor workout', () => {
+  const choose = async (label: string, option: string) => {
+    const trigger = screen.getByRole('combobox', { name: label });
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('option', { name: option }));
+  };
+
+  it('excludes the Task select, fills a blank title and suggests Health', async () => {
+    const onSave = vi.fn();
+    render(
+      <EventEditor
+        initial={null}
+        start={new Date(2026, 0, 5, 9, 0)}
+        categories={[...builtInCategories]}
+        tasks={[{ id: taskId, title: 'Launch' }]}
+        routines={[{ id: 'push', name: 'Push day' }]}
+        onSave={onSave}
+        onCancel={() => {}}
+      />,
+    );
+    await choose('Task', 'Launch');
+    await choose('Workout', 'Push day');
+    expect(screen.getByRole('combobox', { name: 'Task' })).toHaveTextContent('None');
+    expect(screen.getByLabelText('Title')).toHaveValue('Push day');
+    expect(screen.getByRole('button', { name: 'Health' })).toHaveAttribute('aria-pressed', 'true');
+
+    await choose('Task', 'Launch');
+    expect(screen.getByRole('combobox', { name: 'Workout' })).toHaveTextContent('None');
+
+    await choose('Workout', 'Empty workout');
+    await act(async () => void fireEvent.submit(screen.getByLabelText('Title').closest('form')!));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ workout: 'empty', taskId: null }));
+  });
+
+  it('is disabled with a note once the workout has started', () => {
+    render(
+      <EventEditor
+        initial={null}
+        start={new Date(2026, 0, 5, 9, 0)}
+        categories={[...builtInCategories]}
+        initialWorkout="empty"
+        workoutLocked
+        onSave={vi.fn()}
+        onCancel={() => {}}
+      />,
+    );
+    expect(screen.getByRole('combobox', { name: 'Workout' })).toBeDisabled();
+    expect(screen.getByText(/has been started/)).toBeInTheDocument();
+  });
+});
