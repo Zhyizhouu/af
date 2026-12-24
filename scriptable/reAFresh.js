@@ -444,7 +444,7 @@ async function loadState(now) {
     });
     try {
       const [eventDocs, sessionDocs, todoDocs, categoryDocs] = await Promise.all([
-        runQuery(uid, idToken, 'calendarEvents', rangeFilter('start', todayStart - 31 * DAY_MS, todayStart + 2 * DAY_MS)),
+        runQuery(uid, idToken, 'events', rangeFilter('start', todayStart - 31 * DAY_MS, todayStart + 2 * DAY_MS)),
         runQuery(uid, idToken, 'sessions', rangeFilter('dateTime', todayStart, todayStart + 2 * DAY_MS)),
         runQuery(uid, idToken, 'todoItems', {
           fieldFilter: { field: { fieldPath: 'day' }, op: 'IN', value: { arrayValue: { values: [{ stringValue: todayKey }, { stringValue: tomorrowKey }] } } },
