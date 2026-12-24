@@ -77,4 +77,33 @@ describe('SetupScreen', () => {
     await new Promise((r) => setTimeout(r, 50));
     expect((await screen.findAllByLabelText(/^Item 1 in /))[0]).toHaveValue('Changed item');
   });
+
+  it('adds and focuses a new item below on Enter', async () => {
+    render(<SetupScreen />);
+    const first = (await screen.findAllByLabelText(/^Item 1 in /))[0]!;
+    const section = first.closest('section')!;
+    const items = () => section.querySelectorAll('[data-item]');
+    const before = items().length;
+    expect(fireEvent.keyDown(first, { key: 'Enter' })).toBe(false);
+    expect(items()).toHaveLength(before + 1);
+    expect(items()[1]).toHaveFocus();
+    expect(items()[1]).toHaveValue('');
+    fireEvent.keyDown(items()[1]!, { key: 'Enter' });
+    expect(items()).toHaveLength(before + 1);
+  });
+
+  it('turns a pasted line break into a space', async () => {
+    render(<SetupScreen />);
+    const first = (await screen.findAllByLabelText(/^Item 1 in /))[0]!;
+    fireEvent.change(first, { target: { value: 'one\r\ntwo' } });
+    expect(first).toHaveValue('one two');
+  });
+
+  it('focuses the first item on Enter in a section title', async () => {
+    render(<SetupScreen />);
+    const title = (await screen.findAllByLabelText('Section 1 title'))[0]!;
+    title.focus();
+    expect(fireEvent.keyDown(title, { key: 'Enter' })).toBe(false);
+    expect(title.closest('section')!.querySelector('[data-item]')).toHaveFocus();
+  });
 });

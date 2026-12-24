@@ -5,10 +5,11 @@ import { cn } from 'cn';
 import { Input } from '../../../components/ui/input';
 import { Button } from '../../../components/ui/button';
 import { Checkbox } from '../../../components/ui/checkbox';
+import { HoldButton } from '../../../components/ui/hold-button';
 import { useSession } from '../../../app/session';
 import type { TodoItemRow } from '../../../data/db';
 import { addDaysToKey, jakartaDayKey } from '../../habits/time';
-import { addTodo, deleteTodo, dragIndexes, listTodosInRange, orderForDisplay, toggleTodo } from '../../todo/store';
+import { addTodo, deleteTodo, dragIndexes, listTodosInRange, orderForDisplay, tickAllTodos, toggleTodo } from '../../todo/store';
 import { useTodoDrag } from '../../todo/useTodoDrag';
 
 /** Today's open items with an add box, and tomorrow's faded underneath. Items
@@ -110,6 +111,15 @@ export function TodoWidget() {
           </p>
         ) : (
           list(todays)
+        )}
+        {todays.length >= 2 && (
+          <HoldButton
+            key={today}
+            action={`tick all ${todays.length}`}
+            size="sm"
+            variant="outline"
+            onConfirm={() => void after(() => tickAllTodos(today))}
+          />
         )}
       </section>
 

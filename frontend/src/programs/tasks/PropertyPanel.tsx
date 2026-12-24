@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../components/ui/dialog';
 import { Button } from '../../components/ui/button';
@@ -45,13 +45,19 @@ export function PropertyPanel({
   const [type, setType] = useState<TaskPropertyType>('text');
   const [editingOptionsFor, setEditingOptionsFor] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
+  const adding = useRef(false);
 
   const addProperty = () => {
-    if (!name.trim()) return;
-    void saveProperty({ name, type }).then(() => {
-      setName('');
-      onChange();
-    });
+    if (!name.trim() || adding.current) return;
+    adding.current = true;
+    void saveProperty({ name, type })
+      .then(() => {
+        setName('');
+        onChange();
+      })
+      .finally(() => {
+        adding.current = false;
+      });
   };
 
   return (
@@ -130,7 +136,13 @@ export function PropertyPanel({
           ))}
         </ul>
 
-        <div className="tsk__add-property">
+        <form
+          className="tsk__add-property"
+          onSubmit={(event) => {
+            event.preventDefault();
+            addProperty();
+          }}
+        >
           <Input
             className="inset-field rounded-[10px]"
             placeholder="Property name"
@@ -149,10 +161,10 @@ export function PropertyPanel({
               </button>
             ))}
           </div>
-          <Button variant="raised" onClick={addProperty} disabled={!name.trim()}>
+          <Button type="submit" variant="raised" disabled={!name.trim()}>
             Add property
           </Button>
-        </div>
+        </form>
 
         <div className="tsk__panel-actions">
           <Button variant="ghost" onClick={onClose}>
@@ -211,6 +223,9 @@ function OptionEditor({
             <Input
               className="inset-field rounded-[10px] flex-1"
               defaultValue={option.label}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.currentTarget.blur();
+              }}
               onBlur={(event) => {
                 if (event.target.value.trim() && event.target.value !== option.label) {
                   void renameOption(property.id, option.id, event.target.value).then(onChange);

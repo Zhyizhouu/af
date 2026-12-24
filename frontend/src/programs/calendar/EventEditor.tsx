@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { cn } from 'cn';
 import { Button } from '../../components/ui/button';
@@ -22,12 +22,13 @@ import {
 import type { AgendaEntry } from '../../data/agenda';
 import { notificationPermission, requestNotificationPermission } from '../../data/notifications';
 import { reminderOptions } from '../../data/reminders';
-import { type EventCategory } from './categories';
+import { suggestCategory, type EventCategory } from './categories';
 import { toneColor } from '../../data/tones';
 import { taskProgress } from '../tasks/sections';
 import { stateText } from '../tasks/SessionSteps';
 
 const NO_TASK = '__none';
+const NO_HISTORY: readonly { title: string; category: string; start: Date }[] = [];
 
 interface SectionOption {
   id: string;
@@ -59,6 +60,7 @@ export function EventEditor({
   tasks = [],
   initialTask = null,
   initialSectionIds = [],
+  history = NO_HISTORY,
   onSave,
   onCancel,
   onDelete,
@@ -69,6 +71,7 @@ export function EventEditor({
   tasks?: { id: string; title: string }[];
   initialTask?: string | null;
   initialSectionIds?: string[];
+  history?: typeof NO_HISTORY;
   onSave: (input: {
     title: string;
     start: Date;
@@ -79,7 +82,7 @@ export function EventEditor({
     reminderMinutes: number;
     taskId: string | null;
     sectionIds: string[];
-  }) => void;
+  }) => void | Promise<void>;
   onCancel: () => void;
   onDelete?: () => void;
 }) {
@@ -88,11 +91,22 @@ export function EventEditor({
   );
   const [notes, setNotes] = useState(initial?.subtitle ?? '');
   const [allDay, setAllDay] = useState(initial?.allDay ?? false);
-  const [category, setCategory] = useState(initial?.category || 'other');
+  const [clicked, setCategory] = useState(initial ? initial.category || 'other' : null);
   const [from, setFrom] = useState(localInput(initial?.start ?? start));
   const [to, setTo] = useState(
     localInput(initial?.end ?? new Date(start.getTime() + 3600_000)),
   );
+  const length = useRef(Math.max(new Date(to).getTime() - new Date(from).getTime(), 0) || 3600_000);
+  const changeFrom = (value: string) => {
+    setFrom(value);
+    const at = new Date(value).getTime();
+    if (Number.isFinite(at)) setTo(localInput(new Date(at + length.current)));
+  };
+  const changeTo = (value: string) => {
+    setTo(value);
+    const span = new Date(value).getTime() - new Date(from).getTime();
+    if (span > 0) length.current = span;
+  };
   const [reminderMinutes, setReminderMinutes] = useState(initial?.reminderMinutes ?? 0);
   const [reminderBlocked, setReminderBlocked] = useState(
     (initial?.reminderMinutes ?? 0) > 0 && notificationPermission() === 'denied',
@@ -124,6 +138,62 @@ export function EventEditor({
 
   const readOnly = initial?.kind === 'session';
 
+  const suggestion = clicked === null ? suggestCategory(title, history, categories) : null;
+  const category = clicked ?? suggestion ?? 'other';
+
+  const valid =
+    !!title.trim() &&
+    Number.isFinite(new Date(from).getTime()) &&
+    Number.isFinite(new Date(to).getTime());
+  const saving = useRef(false);
+  const submit = async () => {
+    if (saving.current || !valid) return;
+    saving.current = true;
+    const startAt = new Date(from);
+    const endAt = new Date(to);
+    try {
+      await onSave({
+        title: title.trim(),
+        start: startAt,
+        // An end at or before its start is repaired to an hour rather
+        // than refused: the time is a guess either way, the event is not.
+        end: endAt > startAt ? endAt : new Date(startAt.getTime() + 3600_000),
+        notes,
+        allDay,
+        category,
+        reminderMinutes,
+        taskId,
+        sectionIds: taskId ? sectionIds : [],
+      });
+    } finally {
+      saving.current = false;
+    }
+  };
+
+  const footer = (
+    <DialogFooter className="mt-2 flex-row flex-wrap gap-2 sm:justify-start">
+      <Button type="button" variant="ghost" onClick={onCancel}>
+        Cancel
+      </Button>
+      {onDelete && !readOnly && (
+        confirming ? (
+          <Button type="button" variant="destructive" onClick={onDelete}>
+            Really delete
+          </Button>
+        ) : (
+          <Button type="button" variant="ghost" onClick={() => setConfirming(true)}>
+            Delete
+          </Button>
+        )
+      )}
+      {!readOnly && (
+        <Button type="submit" variant="gradient" className="ml-auto" disabled={!valid}>
+          Save
+        </Button>
+      )}
+    </DialogFooter>
+  );
+
   return (
     <Dialog open onOpenChange={(open) => !open && onCancel()}>
       <DialogContent
@@ -142,239 +212,213 @@ export function EventEditor({
             does not own it.
           </p>
         ) : (
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="event-title" className="text-[12px] text-muted-foreground">
-                Title
-              </Label>
-              <Input
-                id="event-title"
-                className="inset-field rounded-[10px]"
-                value={title}
-                autoFocus
-                onChange={(event) => setTitle(event.target.value)}
-              />
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="event-start" className="text-[12px] text-muted-foreground">
-                Start
-              </Label>
-              <Input
-                id="event-start"
-                className="inset-field rounded-[10px]"
-                type="datetime-local"
-                value={from}
-                onChange={(event) => setFrom(event.target.value)}
-              />
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="event-end" className="text-[12px] text-muted-foreground">
-                End
-              </Label>
-              <Input
-                id="event-end"
-                className="inset-field rounded-[10px]"
-                type="datetime-local"
-                value={to}
-                onChange={(event) => setTo(event.target.value)}
-              />
-            </div>
-
-            <Label className="flex items-center gap-2">
-              <Checkbox
-                checked={allDay}
-                onCheckedChange={(checked) => setAllDay(checked === true)}
-              />
-              <span className="text-[12px] text-muted-foreground">All day</span>
-            </Label>
-
-            <div className="flex flex-col gap-1.5">
-              <span className="text-[12px] text-muted-foreground">Category</span>
-              <div className="flex flex-wrap gap-1.5">
-                {categories.map((option) => (
-                  <button
-                    key={option.slug}
-                    type="button"
-                    className={cn(
-                      'inset-field inline-flex items-center gap-1.5 rounded-[10px] px-2 py-1 text-[11px] text-muted-foreground',
-                      category === option.slug && 'text-foreground shadow-[0_0_0_1px_rgba(255,255,255,0.3)]',
-                    )}
-                    onClick={() => setCategory(option.slug)}
-                  >
-                    <span
-                      className="size-1.5 rounded-full"
-                      style={{ background: toneColor(option.toneIndex) }}
-                    />
-                    {option.label}
-                  </button>
-                ))}
+          <form
+            className="contents"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submit();
+            }}
+          >
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="event-title" className="text-[12px] text-muted-foreground">
+                  Title
+                </Label>
+                <Input
+                  id="event-title"
+                  className="inset-field rounded-[10px]"
+                  value={title}
+                  autoFocus
+                  onChange={(event) => setTitle(event.target.value)}
+                />
               </div>
-            </div>
 
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="event-task" className="text-[12px] text-muted-foreground">
-                Task
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="event-start" className="text-[12px] text-muted-foreground">
+                  Start
+                </Label>
+                <Input
+                  id="event-start"
+                  className="inset-field rounded-[10px]"
+                  type="datetime-local"
+                  value={from}
+                  onChange={(event) => changeFrom(event.target.value)}
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="event-end" className="text-[12px] text-muted-foreground">
+                  End
+                </Label>
+                <Input
+                  id="event-end"
+                  className="inset-field rounded-[10px]"
+                  type="datetime-local"
+                  value={to}
+                  onChange={(event) => changeTo(event.target.value)}
+                />
+              </div>
+
+              <Label className="flex items-center gap-2">
+                <Checkbox
+                  checked={allDay}
+                  onCheckedChange={(checked) => setAllDay(checked === true)}
+                />
+                <span className="text-[12px] text-muted-foreground">All day</span>
               </Label>
-              <Select
-                value={taskId ?? NO_TASK}
-                onValueChange={(value) => {
-                  setTaskId(value === NO_TASK ? null : value);
-                  setSectionIds([]);
-                }}
-              >
-                <SelectTrigger id="event-task" className="inset-field w-full rounded-[10px]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NO_TASK}>None</SelectItem>
-                  {tasks.map((task) => (
-                    <SelectItem key={task.id} value={task.id}>
-                      {task.title || 'Untitled'}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {taskId && options.length === 0 && (
-                <p className="text-xs text-muted-foreground">This task has no sections yet.</p>
-              )}
-              {available.length > 0 && (
-                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Sections to add">
-                  {available.map((option) => (
+
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-baseline gap-2">
+                  <span className="text-[12px] text-muted-foreground">Category</span>
+                  {suggestion && (
+                    <span className="text-[11px] text-muted-foreground">From the title</span>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {categories.map((option) => (
                     <button
-                      key={option.id}
+                      key={option.slug}
                       type="button"
-                      className="inset-field rounded-[4px] px-2 py-1 text-[11px] text-muted-foreground hover:bg-primary/[0.07] hover:text-foreground"
-                      onClick={() => setSectionIds((ids) => [...ids, option.id])}
+                      aria-pressed={category === option.slug}
+                      className={cn(
+                        'inset-field inline-flex items-center gap-1.5 rounded-[10px] px-2 py-1 text-[11px] text-muted-foreground',
+                        category === option.slug && 'border-[var(--c-accent)]! bg-[var(--c-sunken)]! font-semibold text-foreground',
+                      )}
+                      onClick={() => setCategory(option.slug)}
                     >
-                      {option.title}
+                      <span
+                        className="size-1.5 rounded-full"
+                        style={{ background: toneColor(option.toneIndex) }}
+                      />
+                      {option.label}
                     </button>
                   ))}
                 </div>
-              )}
-              {picked.length > 0 && (
-                <div className="flex flex-col gap-1.5" role="list" aria-label="This session">
-                  <span className="text-[11px] font-bold tracking-[0.06em] text-muted-foreground uppercase">
-                    This session
-                  </span>
-                  {picked.map((option) => (
-                    <div
-                      key={option.id}
-                      role="listitem"
-                      className="flex items-center gap-2 rounded-[4px] border border-border bg-card px-2.5 py-1.5 text-[13px] motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-1 motion-safe:duration-[160ms]"
-                    >
-                      <span className="min-w-0 flex-1 truncate">{option.title}</span>
-                      <span className={cn('font-mono text-xs tabular-nums', stateText[option.state])}>
-                        {option.done}/{option.total}
-                      </span>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="event-task" className="text-[12px] text-muted-foreground">
+                  Task
+                </Label>
+                <Select
+                  value={taskId ?? NO_TASK}
+                  onValueChange={(value) => {
+                    setTaskId(value === NO_TASK ? null : value);
+                    setSectionIds([]);
+                  }}
+                >
+                  <SelectTrigger id="event-task" className="inset-field w-full rounded-[10px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_TASK}>None</SelectItem>
+                    {tasks.map((task) => (
+                      <SelectItem key={task.id} value={task.id}>
+                        {task.title || 'Untitled'}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {taskId && options.length === 0 && (
+                  <p className="text-xs text-muted-foreground">This task has no sections yet.</p>
+                )}
+                {available.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="Sections to add">
+                    {available.map((option) => (
                       <button
+                        key={option.id}
                         type="button"
-                        aria-label={`Remove ${option.title}`}
-                        className="rounded-[4px] p-0.5 text-muted-foreground hover:bg-primary/[0.07] hover:text-foreground"
-                        onClick={() => setSectionIds((ids) => ids.filter((id) => id !== option.id))}
+                        className="inset-field rounded-[4px] px-2 py-1 text-[11px] text-muted-foreground hover:bg-primary/[0.07] hover:text-foreground"
+                        onClick={() => setSectionIds((ids) => [...ids, option.id])}
                       >
-                        <X className="size-3.5" />
+                        {option.title}
                       </button>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
+                {picked.length > 0 && (
+                  <div className="flex flex-col gap-1.5" role="list" aria-label="This session">
+                    <span className="text-[11px] font-bold tracking-[0.06em] text-muted-foreground uppercase">
+                      This session
+                    </span>
+                    {picked.map((option) => (
+                      <div
+                        key={option.id}
+                        role="listitem"
+                        className="flex items-center gap-2 rounded-[4px] border border-border bg-card px-2.5 py-1.5 text-[13px] motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-1 motion-safe:duration-[160ms]"
+                      >
+                        <span className="min-w-0 flex-1 truncate">{option.title}</span>
+                        <span className={cn('font-mono text-xs tabular-nums', stateText[option.state])}>
+                          {option.done}/{option.total}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label={`Remove ${option.title}`}
+                          className="rounded-[4px] p-0.5 text-muted-foreground hover:bg-primary/[0.07] hover:text-foreground"
+                          onClick={() => setSectionIds((ids) => ids.filter((id) => id !== option.id))}
+                        >
+                          <X className="size-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="event-notes" className="text-[12px] text-muted-foreground">
+                  Notes
+                </Label>
+                <textarea
+                  id="event-notes"
+                  className="inset-field min-h-16 w-full rounded-[10px] px-3 py-2 text-sm outline-none"
+                  rows={2}
+                  value={notes}
+                  onChange={(event) => setNotes(event.target.value)}
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="event-reminder" className="text-[12px] text-muted-foreground">
+                  Remind me
+                </Label>
+                <Select
+                  value={String(reminderMinutes)}
+                  onValueChange={async (value) => {
+                    const minutes = Number(value);
+                    setReminderMinutes(minutes);
+                    if (minutes > 0) {
+                      const permission = await requestNotificationPermission();
+                      setReminderBlocked(permission === 'denied' || permission === 'unsupported');
+                    } else {
+                      setReminderBlocked(false);
+                    }
+                  }}
+                >
+                  <SelectTrigger id="event-reminder" className="inset-field w-full rounded-[10px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {reminderOptions.map((option) => (
+                      <SelectItem key={option.minutes} value={String(option.minutes)}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              {reminderBlocked && (
+                <p className="text-[13px] text-muted-foreground">
+                  Notifications are blocked for this site, so this reminder will not show. Allow
+                  them in your browser's site settings to fix that.
+                </p>
               )}
             </div>
-
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="event-notes" className="text-[12px] text-muted-foreground">
-                Notes
-              </Label>
-              <textarea
-                id="event-notes"
-                className="inset-field min-h-16 w-full rounded-[10px] px-3 py-2 text-sm outline-none"
-                rows={2}
-                value={notes}
-                onChange={(event) => setNotes(event.target.value)}
-              />
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="event-reminder" className="text-[12px] text-muted-foreground">
-                Remind me
-              </Label>
-              <Select
-                value={String(reminderMinutes)}
-                onValueChange={async (value) => {
-                  const minutes = Number(value);
-                  setReminderMinutes(minutes);
-                  if (minutes > 0) {
-                    const permission = await requestNotificationPermission();
-                    setReminderBlocked(permission === 'denied' || permission === 'unsupported');
-                  } else {
-                    setReminderBlocked(false);
-                  }
-                }}
-              >
-                <SelectTrigger id="event-reminder" className="inset-field w-full rounded-[10px]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {reminderOptions.map((option) => (
-                    <SelectItem key={option.minutes} value={String(option.minutes)}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            {reminderBlocked && (
-              <p className="text-[13px] text-muted-foreground">
-                Notifications are blocked for this site, so this reminder will not show. Allow
-                them in your browser's site settings to fix that.
-              </p>
-            )}
-          </div>
+            {footer}
+          </form>
         )}
 
-        <DialogFooter className="mt-2 flex-row flex-wrap gap-2 sm:justify-start">
-          <Button variant="ghost" onClick={onCancel}>
-            Cancel
-          </Button>
-          {onDelete && !readOnly && (
-            confirming ? (
-              <Button variant="destructive" onClick={onDelete}>
-                Really delete
-              </Button>
-            ) : (
-              <Button variant="ghost" onClick={() => setConfirming(true)}>
-                Delete
-              </Button>
-            )
-          )}
-          {!readOnly && (
-            <Button
-              variant="gradient"
-              className="ml-auto"
-              disabled={!title.trim() || !Number.isFinite(new Date(from).getTime()) || !Number.isFinite(new Date(to).getTime())}
-              onClick={() => {
-                const startAt = new Date(from);
-                const endAt = new Date(to);
-                onSave({
-                  title: title.trim(),
-                  start: startAt,
-                  // An end at or before its start is repaired to an hour rather
-                  // than refused: the time is a guess either way, the event is not.
-                  end: endAt > startAt ? endAt : new Date(startAt.getTime() + 3600_000),
-                  notes,
-                  allDay,
-                  category,
-                  reminderMinutes,
-                  taskId,
-                  sectionIds: taskId ? sectionIds : [],
-                });
-              }}
-            >
-              Save
-            </Button>
-          )}
-        </DialogFooter>
+        {readOnly && footer}
       </DialogContent>
     </Dialog>
   );

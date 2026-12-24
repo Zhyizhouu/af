@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from 'cn';
 import { Pencil, Plus } from 'lucide-react';
 import { Button } from '../../components/ui/button';
@@ -51,6 +51,7 @@ export function HabitsScreen() {
   const [range, setRange] = useState<Range>('week');
   const [completion, setCompletion] = useState<Completion[]>([]);
   const [editing, setEditing] = useState<HabitRow | 'new' | null>(null);
+  const saving = useRef(false);
 
   const reload = useCallback(async () => {
     const list = await listHabits();
@@ -204,12 +205,18 @@ export function HabitsScreen() {
           <HabitEditor
             habit={editing === 'new' ? null : editing}
             onCancel={() => setEditing(null)}
-            onSave={(name, tone) =>
+            onSave={(name, tone) => {
+              if (saving.current) return;
+              saving.current = true;
               void after(async () => {
-                await saveHabit(name, tone, editing === 'new' ? undefined : editing!.id);
-                setEditing(null);
-              })
-            }
+                try {
+                  await saveHabit(name, tone, editing === 'new' ? undefined : editing!.id);
+                  setEditing(null);
+                } finally {
+                  saving.current = false;
+                }
+              });
+            }}
             onDelete={
               editing === 'new' || editing === null
                 ? undefined
@@ -241,7 +248,13 @@ function HabitEditor({
   const [tone, setTone] = useState(habit?.toneIndex ?? 1);
 
   return (
-    <>
+    <form
+      className="contents"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (name.trim()) onSave(name, tone);
+      }}
+    >
       <DialogHeader>
         <DialogTitle>{habit ? 'Edit habit' : 'New habit'}</DialogTitle>
       </DialogHeader>
@@ -276,18 +289,18 @@ function HabitEditor({
       </div>
 
       <div className="flex items-center justify-end gap-2">
-        <Button variant="ghost" onClick={onCancel}>
+        <Button type="button" variant="ghost" onClick={onCancel}>
           Cancel
         </Button>
         {onDelete && (
-          <Button variant="ghost" className="text-destructive" onClick={onDelete}>
+          <Button type="button" variant="ghost" className="text-destructive" onClick={onDelete}>
             Delete
           </Button>
         )}
-        <Button variant="gradient" disabled={!name.trim()} onClick={() => onSave(name, tone)}>
+        <Button type="submit" variant="gradient" disabled={!name.trim()}>
           Save
         </Button>
       </div>
-    </>
+    </form>
   );
 }

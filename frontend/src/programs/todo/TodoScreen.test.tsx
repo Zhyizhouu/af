@@ -328,6 +328,31 @@ describe('TodoScreen times', () => {
   });
 });
 
+describe('TodoScreen tick all', () => {
+  it('ticks every open item of the day after a hold', async () => {
+    const today = jakartaDayKey();
+    for (const item of await listTodosForDay(today)) await db().todoItems.delete(item.id);
+    await addTodo('First open', today);
+    await addTodo('Second open', today);
+    render(<TodoScreen />);
+
+    fireEvent.pointerDown(await screen.findByRole('button', { name: /^Hold to tick all 2/ }));
+
+    expect(await screen.findByText('Nothing open on this day.', {}, { timeout: 2000 })).toBeInTheDocument();
+    expect((await listTodosForDay(today)).every((item) => item.checked)).toBe(true);
+  });
+
+  it('offers no tick all for a single open item', async () => {
+    const today = jakartaDayKey();
+    for (const item of await listTodosForDay(today)) await db().todoItems.delete(item.id);
+    await addTodo('Only one', today);
+    render(<TodoScreen />);
+
+    await screen.findByText('Only one');
+    expect(screen.queryByRole('button', { name: /tick all/ })).toBeNull();
+  });
+});
+
 describe('TodoScreen failed writes', () => {
   it('shows an alert when a toggle rejects and clears it on typing', async () => {
     await addTodo('Fragile item', jakartaDayKey());

@@ -83,6 +83,20 @@ export async function toggleTodo(id: string): Promise<void> {
   if (existing.taskId) await syncTaskStatusFromTodos(existing.taskId);
 }
 
+/** Checks off every open item of one day. */
+export async function tickAllTodos(day: string): Promise<void> {
+  const table = db().todoItems;
+  const open = await db().transaction('rw', table, async () => {
+    const rows = (await listTodosForDay(day)).filter((row) => !row.checked);
+    const now = Date.now();
+    if (rows.length > 0) await table.bulkPut(rows.map((row) => ({ ...row, checked: true, doneAt: now, updatedAt: now })));
+    return rows;
+  });
+  for (const taskId of new Set(open.flatMap((row) => (row.taskId ? [row.taskId] : [])))) {
+    await syncTaskStatusFromTodos(taskId);
+  }
+}
+
 /** Sets or clears (null) an item's time. Invalid times clear it. */
 export async function setTodoTime(id: string, time: string | null): Promise<void> {
   const existing = await db().todoItems.get(id);

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ComponentProps } from 'react';
+import { useLayoutEffect, useRef, type ComponentProps, type KeyboardEvent } from 'react';
 import { MoreHorizontal, Plus } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import {
@@ -92,6 +92,14 @@ function RowMenu({ label, upLabel, downLabel, deleteLabel, atStart, atEnd, onUp,
   );
 }
 
+const oneLine = (text: string) => text.replace(/[\r\n]+/g, ' ');
+
+function onEnter(event: KeyboardEvent, action: () => void) {
+  if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+  event.preventDefault();
+  action();
+}
+
 type Props = {
   list: string;
   sections: ListSection[];
@@ -103,6 +111,13 @@ export function ListEditor({ list, sections, onChange }: Props) {
   const daily = list === 'daily';
   const set = (i: number, patch: Partial<ListSection>) =>
     onChange(sections.map((s, k) => (k === i ? { ...s, ...patch } : s)));
+  const added = useRef<string>(undefined);
+  const addItem = (i: number, at: number) => {
+    const id = newItemId();
+    added.current = id;
+    const items = sections[i]!.items;
+    set(i, { items: [...items.slice(0, at), { id, label: '' }, ...items.slice(at)] });
+  };
 
   return (
     <div className="flex flex-col gap-3.5">
@@ -119,7 +134,14 @@ export function ListEditor({ list, sections, onChange }: Props) {
                   maxLength={LIMITS.title}
                   placeholder="Section title"
                   value={section.title}
-                  onChange={(e) => set(si, { title: e.target.value })}
+                  onChange={(e) => set(si, { title: oneLine(e.target.value) })}
+                  onKeyDown={(e) =>
+                    onEnter(e, () => {
+                      const first = e.currentTarget.closest('section')?.querySelector<HTMLElement>('[data-item]');
+                      if (first) first.focus();
+                      else addItem(si, 0);
+                    })
+                  }
                 />
                 <CharCount length={section.title.length} max={LIMITS.title} className="mt-2 shrink-0" />
                 <RowMenu
@@ -147,9 +169,21 @@ export function ListEditor({ list, sections, onChange }: Props) {
                     maxLength={LIMITS.label}
                     className="flex-1"
                     value={item.label}
-                    onChange={(e) =>
-                      set(si, { items: section.items.map((x, k) => (k === ii ? { ...x, label: e.target.value } : x)) })
-                    }
+                    data-item
+                    autoFocus={item.id === added.current}
+                    onFocus={() => {
+                      added.current = undefined;
+                    }}
+                    onChange={(e) => {
+                      const label = prompts ? e.target.value : oneLine(e.target.value);
+                      set(si, { items: section.items.map((x, k) => (k === ii ? { ...x, label } : x)) });
+                    }}
+                    onKeyDown={(e) => {
+                      if (prompts) return;
+                      onEnter(e, () => {
+                        if (item.label.trim()) addItem(si, ii + 1);
+                      });
+                    }}
                   />
                   <CharCount length={item.label.length} max={LIMITS.label} className="shrink-0" />
                   <RowMenu
@@ -172,7 +206,7 @@ export function ListEditor({ list, sections, onChange }: Props) {
             variant="ghost"
             size="sm"
             className="mt-2"
-            onClick={() => set(si, { items: [...section.items, { id: newItemId(), label: '' }] })}
+            onClick={() => addItem(si, section.items.length)}
           >
             <Plus size={16} aria-hidden />
             Add item

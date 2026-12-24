@@ -6,7 +6,8 @@ import type { AgendaEntry } from '../../data/agenda';
 import type { TodoItemRow } from '../../data/db';
 import { entryEnd } from '../../data/overlap';
 import { jakartaClock } from '../habits/time';
-import { addTodo, dragIndexes, setTodoTime } from './store';
+import { addTodo, dragIndexes, setTodoTime, tickAllTodos } from './store';
+import { HoldButton } from '../../components/ui/hold-button';
 import { EmptyState } from '../../components/ui/empty-state';
 import { AddForm, RowCells, type TodoMeta } from './TodoParts';
 import type { After, RowProps } from './useTodoDrag';
@@ -93,6 +94,16 @@ export function DayPanel({
           </EmptyState>
         ) : (
           <ul className="m-0 mt-3 flex list-none flex-col gap-2 p-0">{blocks}</ul>
+        )}
+        {open.length >= 2 && (
+          <HoldButton
+            key={day}
+            action={`tick all ${open.length}`}
+            size="sm"
+            variant="outline"
+            className="mt-3"
+            onConfirm={() => void after(() => tickAllTodos(day))}
+          />
         )}
         {footer}
       </div>

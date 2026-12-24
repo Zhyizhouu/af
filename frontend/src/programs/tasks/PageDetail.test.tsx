@@ -346,3 +346,27 @@ describe('PageDetail sessions', () => {
     expect(screen.getByTestId('where')).toHaveTextContent(`/calendar:{"newSession":{"taskId":"${page.id}"}}`);
   });
 });
+
+describe('PageDetail Enter', () => {
+  it('saves the title on Enter', async () => {
+    const page = await createPage('Old');
+    mount(page);
+    const title = screen.getByDisplayValue('Old');
+    title.focus();
+    fireEvent.change(title, { target: { value: 'Entered' } });
+    fireEvent.keyDown(title, { key: 'Enter' });
+
+    expect(title).not.toHaveFocus();
+    await expect.poll(async () => (await db().taskPages.get(page.id))?.title).toBe('Entered');
+  });
+
+  it('keeps the title focused on Ctrl+Enter', async () => {
+    const page = await createPage('Old');
+    mount(page);
+    const title = screen.getByDisplayValue('Old');
+    title.focus();
+    fireEvent.keyDown(title, { key: 'Enter', ctrlKey: true });
+
+    expect(title).toHaveFocus();
+  });
+});

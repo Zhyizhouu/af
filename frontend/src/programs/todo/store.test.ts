@@ -11,9 +11,12 @@ import {
   normalizeTime,
   orderForDisplay,
   setTodoTime,
+  tickAllTodos,
   toggleTodo,
   withSteps,
 } from './store';
+import { createPage, listProperties, seedDefaultProperties } from '../tasks/store';
+import { statusPropertyOf, statusRole } from '../tasks/roles';
 
 const day = '2026-03-10';
 
@@ -165,6 +168,40 @@ describe('todo store', () => {
 
     expect((await db().todoItems.get(id!))!.checked).toBe(true);
     expect((await db().taskPages.get('task-1'))!.updatedAt).toBe(1);
+  });
+
+  it('ticks all open items of the day with one doneAt and leaves the rest alone', async () => {
+    const first = (await addTodo('a', day))!;
+    const second = (await addTodo('b', day))!;
+    const other = (await addTodo('other day', '2026-03-11'))!;
+    const gone = (await addTodo('gone', day))!;
+    const done = (await addTodo('done', day))!;
+    await deleteTodo(gone);
+    await db().todoItems.update(done, { checked: true, doneAt: 5, updatedAt: 6 });
+
+    await tickAllTodos(day);
+
+    const [a, b] = await db().todoItems.bulkGet([first, second]);
+    expect(a!.checked && b!.checked).toBe(true);
+    expect(a!.doneAt).toEqual(expect.any(Number));
+    expect(b!.doneAt).toBe(a!.doneAt);
+    expect(a!.updatedAt).toBe(a!.doneAt);
+    expect((await db().todoItems.get(other))!.checked).toBe(false);
+    expect((await db().todoItems.get(gone))!.checked).toBe(false);
+    expect(await db().todoItems.get(done)).toMatchObject({ doneAt: 5, updatedAt: 6 });
+  });
+
+  it('sets a task to done when ticking all its to-dos', async () => {
+    await seedDefaultProperties();
+    const page = await createPage('T');
+    await addTodo('one', day, { taskId: page.id });
+    await addTodo('two', day, { taskId: page.id });
+
+    await tickAllTodos(day);
+
+    const status = statusPropertyOf(await listProperties())!;
+    const done = status.options.find((option) => statusRole(status, option) === 'done')!;
+    expect((await db().taskPages.get(page.id))!.values[status.id]).toBe(done.id);
   });
 
   describe('moveTodo', () => {

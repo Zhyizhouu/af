@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, Plus } from 'lucide-react';
 import { cn } from 'cn';
 import { Button } from '../../components/ui/button';
@@ -65,6 +65,7 @@ export function ChecklistsScreen() {
   const [sessions, setSessions] = useState<ProctorSessionRow[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const creating = useRef(false);
 
   const reload = useCallback(async () => {
     setSessions(await listSessions(status));
@@ -167,12 +168,18 @@ export function ChecklistsScreen() {
       <NewSession
         open={adding}
         onOpenChange={setAdding}
-        onCreate={(input) =>
+        onCreate={(input) => {
+          if (creating.current) return;
+          creating.current = true;
           void after(async () => {
-            await createSession({ ...input, items: await proctorItemsFor(input.type, jakartaDayKey()) });
-            setAdding(false);
-          })
-        }
+            try {
+              await createSession({ ...input, items: await proctorItemsFor(input.type, jakartaDayKey()) });
+              setAdding(false);
+            } finally {
+              creating.current = false;
+            }
+          });
+        }}
       />
     </div>
   );
@@ -336,137 +343,144 @@ function NewSession({
       <DialogContent className="surface-3d rounded-2xl border-white/[0.07]">
         <DialogTitle className="text-[15px] font-semibold">New session</DialogTitle>
 
-        <div className="flex flex-col gap-3.5">
-          <div className="flex flex-col gap-1.5">
-            <span className="text-xs uppercase tracking-[0.08em] text-subtle-foreground">Type</span>
-            <SegmentedControl
-              label="Type"
-              options={sessionTypes}
-              value={type}
-              onChange={setType}
-            />
+        <form
+          className="contents"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if ((!code.trim() && !name.trim()) || !Number.isFinite(new Date(when).getTime())) return;
+            onCreate({
+              type,
+              dateTime: new Date(when),
+              room: room.trim(),
+              courseCode: code.trim().toUpperCase(),
+              courseName: name.trim(),
+              courseClass: klass.trim().toUpperCase(),
+              reminderMinutes,
+            });
+          }}
+        >
+          <div className="flex flex-col gap-3.5">
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs uppercase tracking-[0.08em] text-subtle-foreground">Type</span>
+              <SegmentedControl
+                label="Type"
+                options={sessionTypes}
+                value={type}
+                onChange={setType}
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs uppercase tracking-[0.08em] text-subtle-foreground" htmlFor="s-when">
+                When
+              </label>
+              <Input
+                id="s-when"
+                className="inset-field rounded-[10px]"
+                type="datetime-local"
+                value={when}
+                onChange={(e) => setWhen(e.target.value)}
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs uppercase tracking-[0.08em] text-subtle-foreground" htmlFor="s-room">
+                Room
+              </label>
+              <Input
+                id="s-room"
+                className="inset-field rounded-[10px]"
+                value={room}
+                onChange={(e) => setRoom(e.target.value)}
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs uppercase tracking-[0.08em] text-subtle-foreground" htmlFor="s-code">
+                Course code
+              </label>
+              <Input
+                id="s-code"
+                className="inset-field rounded-[10px]"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs uppercase tracking-[0.08em] text-subtle-foreground" htmlFor="s-name">
+                Course name
+              </label>
+              <Input
+                id="s-name"
+                className="inset-field rounded-[10px]"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs uppercase tracking-[0.08em] text-subtle-foreground" htmlFor="s-class">
+                Class
+              </label>
+              <Input
+                id="s-class"
+                className="inset-field rounded-[10px]"
+                value={klass}
+                onChange={(e) => setKlass(e.target.value)}
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs uppercase tracking-[0.08em] text-subtle-foreground" htmlFor="s-reminder">
+                Remind me
+              </label>
+              <Select
+                value={String(reminderMinutes)}
+                onValueChange={async (value) => {
+                  const minutes = Number(value);
+                  setReminderMinutes(minutes);
+                  if (minutes > 0) {
+                    const permission = await requestNotificationPermission();
+                    setReminderBlocked(permission === 'denied' || permission === 'unsupported');
+                  } else {
+                    setReminderBlocked(false);
+                  }
+                }}
+              >
+                <SelectTrigger id="s-reminder" className="inset-field w-full rounded-[10px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {reminderOptions.map((option) => (
+                    <SelectItem key={option.minutes} value={String(option.minutes)}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {reminderBlocked && (
+                <p className="text-xs text-muted-foreground">
+                  Notifications are blocked for this site, so this reminder will not show. Allow them
+                  in your browser's site settings to fix that.
+                </p>
+              )}
+            </div>
           </div>
 
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs uppercase tracking-[0.08em] text-subtle-foreground" htmlFor="s-when">
-              When
-            </label>
-            <Input
-              id="s-when"
-              className="inset-field rounded-[10px]"
-              type="datetime-local"
-              value={when}
-              onChange={(e) => setWhen(e.target.value)}
-            />
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs uppercase tracking-[0.08em] text-subtle-foreground" htmlFor="s-room">
-              Room
-            </label>
-            <Input
-              id="s-room"
-              className="inset-field rounded-[10px]"
-              value={room}
-              onChange={(e) => setRoom(e.target.value)}
-            />
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs uppercase tracking-[0.08em] text-subtle-foreground" htmlFor="s-code">
-              Course code
-            </label>
-            <Input
-              id="s-code"
-              className="inset-field rounded-[10px]"
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-            />
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs uppercase tracking-[0.08em] text-subtle-foreground" htmlFor="s-name">
-              Course name
-            </label>
-            <Input
-              id="s-name"
-              className="inset-field rounded-[10px]"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs uppercase tracking-[0.08em] text-subtle-foreground" htmlFor="s-class">
-              Class
-            </label>
-            <Input
-              id="s-class"
-              className="inset-field rounded-[10px]"
-              value={klass}
-              onChange={(e) => setKlass(e.target.value)}
-            />
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs uppercase tracking-[0.08em] text-subtle-foreground" htmlFor="s-reminder">
-              Remind me
-            </label>
-            <Select
-              value={String(reminderMinutes)}
-              onValueChange={async (value) => {
-                const minutes = Number(value);
-                setReminderMinutes(minutes);
-                if (minutes > 0) {
-                  const permission = await requestNotificationPermission();
-                  setReminderBlocked(permission === 'denied' || permission === 'unsupported');
-                } else {
-                  setReminderBlocked(false);
-                }
-              }}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="gradient"
+              disabled={(!code.trim() && !name.trim()) || !Number.isFinite(new Date(when).getTime())}
             >
-              <SelectTrigger id="s-reminder" className="inset-field w-full rounded-[10px]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {reminderOptions.map((option) => (
-                  <SelectItem key={option.minutes} value={String(option.minutes)}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {reminderBlocked && (
-              <p className="text-xs text-muted-foreground">
-                Notifications are blocked for this site, so this reminder will not show. Allow them
-                in your browser's site settings to fix that.
-              </p>
-            )}
+              Create
+            </Button>
           </div>
-        </div>
-
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button
-            variant="gradient"
-            disabled={(!code.trim() && !name.trim()) || !Number.isFinite(new Date(when).getTime())}
-            onClick={() =>
-              onCreate({
-                type,
-                dateTime: new Date(when),
-                room: room.trim(),
-                courseCode: code.trim().toUpperCase(),
-                courseName: name.trim(),
-                courseClass: klass.trim().toUpperCase(),
-                reminderMinutes,
-              })
-            }
-          >
-            Create
-          </Button>
-        </div>
+        </form>
       </DialogContent>
     </Dialog>
   );

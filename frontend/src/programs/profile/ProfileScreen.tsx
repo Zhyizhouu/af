@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { KeyRound, Mail } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { Check } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
@@ -18,13 +18,15 @@ import {
   type LedgerRate,
 } from '../../data/ledger';
 import { changeEmail, changePassword, hasPasswordProvider, providerLabel } from './store';
+import '../../components/SegmentedControl.css';
+import './settings.css';
 
 type Tab = 'credentials' | 'font' | 'apps' | 'ledger';
 
 const tabs: { id: Tab; label: string }[] = [
-  { id: 'credentials', label: 'Credentials' },
-  { id: 'font', label: 'Font Settings' },
-  { id: 'apps', label: 'Displayed Applications' },
+  { id: 'credentials', label: 'Account' },
+  { id: 'font', label: 'Appearance' },
+  { id: 'apps', label: 'Apps' },
   { id: 'ledger', label: 'Ledger' },
 ];
 
@@ -39,34 +41,30 @@ export function ProfileScreen({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="surface-3d rounded-2xl border-0 bg-transparent sm:max-w-[640px]" aria-label="Settings">
-        <DialogHeader>
+      <DialogContent className="set-dialog" aria-label="Settings">
+        <DialogHeader className="set-head">
           <DialogTitle>Settings</DialogTitle>
         </DialogHeader>
 
-        <Tabs value={tab} onValueChange={(value) => setTab(value as Tab)}>
-          <TabsList className="seg h-auto w-full justify-start rounded-[var(--c-radius-sm)] border p-0">
+        <Tabs value={tab} onValueChange={(value) => setTab(value as Tab)} className="set-tabs">
+          <TabsList className="set-tablist">
             {tabs.map((option) => (
-              <TabsTrigger
-                key={option.id}
-                value={option.id}
-                className="seg__item h-auto min-h-8 flex-1 whitespace-normal rounded-none border-0 px-1.5 py-1.5 text-center text-[11px] leading-tight shadow-none after:hidden focus-visible:ring-0 sm:px-3 sm:text-sm"
-              >
+              <TabsTrigger key={option.id} value={option.id} className="set-tab">
                 {option.label}
               </TabsTrigger>
             ))}
           </TabsList>
 
-          <TabsContent value="credentials" className="mt-4">
+          <TabsContent value="credentials" className="set-panel">
             <CredentialsPanel />
           </TabsContent>
-          <TabsContent value="font" className="mt-4">
+          <TabsContent value="font" className="set-panel">
             <FontSettingsPanel settings={settings} onChange={updateSettings} />
           </TabsContent>
-          <TabsContent value="apps" className="mt-4">
+          <TabsContent value="apps" className="set-panel">
             <DisplayedAppsPanel settings={settings} onChange={updateSettings} />
           </TabsContent>
-          <TabsContent value="ledger" className="mt-4">
+          <TabsContent value="ledger" className="set-panel">
             <LedgerPanel />
           </TabsContent>
         </Tabs>
@@ -75,149 +73,266 @@ export function ProfileScreen({ onClose }: { onClose: () => void }) {
   );
 }
 
+type Form = 'email' | 'password';
+
 function CredentialsPanel() {
   const current: User | null = auth().currentUser;
   const canChangeCredentials = hasPasswordProvider(current);
+  const email = current?.email ?? '-';
 
+  const [open, setOpen] = useState<Form | null>(null);
   const [currentPassword, setCurrentPassword] = useState('');
   const [nextPassword, setNextPassword] = useState('');
   const [nextEmail, setNextEmail] = useState('');
-  const [busy, setBusy] = useState<'password' | 'email' | null>(null);
+  const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const openers = { email: useRef<HTMLButtonElement>(null), password: useRef<HTMLButtonElement>(null) };
+  const returnTo = useRef<Form | null>(null);
 
-  const runPasswordChange = async () => {
-    setBusy('password');
+  useEffect(() => {
+    if (open || busy || !returnTo.current) return;
+    openers[returnTo.current].current?.focus();
+    returnTo.current = null;
+  });
+
+  const clear = () => {
+    setCurrentPassword('');
+    setNextPassword('');
+    setNextEmail('');
+    setError(null);
+  };
+
+  const show = (form: Form) => {
+    if (form === open) return;
+    clear();
+    setMessage(null);
+    setOpen(form);
+  };
+
+  const close = () => {
+    returnTo.current = open;
+    clear();
+    setOpen(null);
+  };
+
+  const ready =
+    !busy && !!currentPassword && (open === 'password' ? nextPassword.length >= 6 : !!nextEmail.trim());
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!ready) return;
+    setBusy(true);
     setError(null);
     setMessage(null);
     try {
-      await changePassword(currentPassword, nextPassword);
-      setCurrentPassword('');
-      setNextPassword('');
-      setMessage('Password changed.');
+      if (open === 'password') {
+        await changePassword(currentPassword, nextPassword);
+        setMessage('Password changed.');
+      } else {
+        const target = nextEmail.trim();
+        await changeEmail(currentPassword, target);
+        setMessage(`Check ${target} to confirm the change.`);
+      }
+      close();
     } catch (caught) {
       setError(authErrorMessage(caught));
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   };
 
-  const runEmailChange = async () => {
-    setBusy('email');
-    setError(null);
-    setMessage(null);
-    try {
-      const target = nextEmail.trim();
-      await changeEmail(currentPassword, target);
-      setNextEmail('');
-      setMessage(`Check ${target} to confirm the change.`);
-    } catch (caught) {
-      setError(authErrorMessage(caught));
-    } finally {
-      setBusy(null);
-    }
-  };
+  const changeButton = (form: Form) =>
+    canChangeCredentials && (
+      <Button
+        ref={openers[form]}
+        type="button"
+        variant="outline"
+        aria-label={`Change ${form}`}
+        aria-expanded={open === form}
+        disabled={busy}
+        onClick={() => show(form)}
+      >
+        Change
+      </Button>
+    );
 
-  return (
-    <div className="flex flex-col gap-5">
-      <div className="grid grid-cols-2 gap-4">
-        <div className="flex flex-col gap-1">
-          <span className="text-[12px] uppercase tracking-[0.08em] text-subtle-foreground">Email</span>
-          <span className="text-[14px] text-foreground">{current?.email ?? '—'}</span>
-        </div>
-        <div className="flex flex-col gap-1">
-          <span className="text-[12px] uppercase tracking-[0.08em] text-subtle-foreground">Signed in with</span>
-          <span className="text-[14px] text-foreground">{providerLabel(current)}</span>
-        </div>
-      </div>
+  const field = (
+    id: string,
+    label: string,
+    props: React.ComponentProps<typeof Input>,
+    value: string,
+    set: (next: string) => void,
+    help?: string,
+  ) => (
+    <div className="set-field">
+      <Label htmlFor={id} className="set-name">
+        {label}
+      </Label>
+      <Input
+        id={id}
+        aria-describedby={help ? `${id}-help` : undefined}
+        value={value}
+        onChange={(event) => set(event.target.value)}
+        {...props}
+      />
+      {help && (
+        <span id={`${id}-help`} className="set-help">
+          {help}
+        </span>
+      )}
+    </div>
+  );
 
-      {canChangeCredentials ? (
-        <>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="prf-current-password">Current password</Label>
-            <Input
-              id="prf-current-password"
-              type="password"
-              className="inset-field rounded-[10px]"
-              autoComplete="current-password"
-              value={currentPassword}
-              onChange={(event) => setCurrentPassword(event.target.value)}
-            />
-          </div>
-
-          <div className="flex flex-col gap-1.5 sm:flex-row sm:items-end sm:gap-3">
-            <div className="flex flex-1 flex-col gap-1.5">
-              <Label htmlFor="prf-next-password">New password</Label>
-              <Input
-                id="prf-next-password"
-                type="password"
-                className="inset-field rounded-[10px]"
-                autoComplete="new-password"
-                value={nextPassword}
-                onChange={(event) => setNextPassword(event.target.value)}
-              />
-            </div>
-            <Button
-              variant="gradient"
-              disabled={!currentPassword || nextPassword.length < 6 || busy !== null}
-              onClick={() => void runPasswordChange()}
-            >
-              <KeyRound />
-              Change password
-            </Button>
-          </div>
-
-          <div className="flex flex-col gap-1.5 sm:flex-row sm:items-end sm:gap-3">
-            <div className="flex flex-1 flex-col gap-1.5">
-              <Label htmlFor="prf-next-email">New email</Label>
-              <Input
-                id="prf-next-email"
-                type="email"
-                className="inset-field rounded-[10px]"
-                value={nextEmail}
-                onChange={(event) => setNextEmail(event.target.value)}
-              />
-            </div>
-            <Button
-              variant="ghost"
-              disabled={!currentPassword || !nextEmail.trim() || busy !== null}
-              onClick={() => void runEmailChange()}
-            >
-              <Mail />
-              Change email
-            </Button>
-          </div>
-        </>
-      ) : (
-        <p className="text-[13px] text-muted-foreground">
-          Signed in with Google — no password to manage here.
+  const formActions = (submitLabel: string) => (
+    <>
+      {error && (
+        <p role="alert" className="set-error">
+          {error}
         </p>
       )}
+      <div className="set-actions">
+        <Button type="submit" disabled={!ready}>
+          {submitLabel}
+        </Button>
+        <Button type="button" variant="outline" disabled={busy} onClick={close}>
+          Cancel
+        </Button>
+      </div>
+    </>
+  );
 
+  return (
+    <>
+      <div className="set-list">
+        <div>
+          <div className="set-row">
+            <span className="set-name">Email</span>
+            <div className="set-control">
+              <span className="set-value" title={email}>
+                {email}
+              </span>
+              {changeButton('email')}
+            </div>
+          </div>
+          {open === 'email' && (
+            <form className="set-form" aria-label="Change email" onSubmit={(event) => void submit(event)}>
+              {field(
+                'prf-next-email',
+                'New email',
+                { type: 'email', autoComplete: 'email', autoFocus: true },
+                nextEmail,
+                setNextEmail,
+              )}
+              {field(
+                'prf-email-password',
+                'Current password',
+                { type: 'password', autoComplete: 'current-password' },
+                currentPassword,
+                setCurrentPassword,
+                'We send a link to the new address to confirm it.',
+              )}
+              {formActions('Send link')}
+            </form>
+          )}
+        </div>
+        <div className="set-row">
+          <span className="set-name">Signed in with</span>
+          <div className="set-control">
+            <span className="set-value" title={providerLabel(current)}>
+              {providerLabel(current)}
+            </span>
+          </div>
+        </div>
+        {canChangeCredentials && (
+          <div>
+            <div className="set-row">
+              <span className="set-name">Password</span>
+              <div className="set-control">{changeButton('password')}</div>
+            </div>
+            {open === 'password' && (
+              <form className="set-form" aria-label="Change password" onSubmit={(event) => void submit(event)}>
+                {field(
+                  'prf-current-password',
+                  'Current password',
+                  { type: 'password', autoComplete: 'current-password', autoFocus: true },
+                  currentPassword,
+                  setCurrentPassword,
+                )}
+                {field(
+                  'prf-next-password',
+                  'New password',
+                  { type: 'password', autoComplete: 'new-password' },
+                  nextPassword,
+                  setNextPassword,
+                  'At least 6 characters.',
+                )}
+                {formActions('Save password')}
+              </form>
+            )}
+          </div>
+        )}
+      </div>
+
+      {!canChangeCredentials && (
+        <p className="set-intro">You sign in with Google, so there is no password to manage here.</p>
+      )}
       {message && (
-        <div
-          role="status"
-          className="rounded-[10px] border px-3 py-2 text-[13px]"
-          style={{ color: '#86efac', background: 'rgba(52,211,153,0.08)', borderColor: 'rgba(52,211,153,0.35)' }}
-        >
+        <p role="status" className="set-ok">
           {message}
-        </div>
+        </p>
       )}
-      {error && (
-        <div
-          role="alert"
-          className="rounded-[10px] border px-3 py-2 text-[13px]"
-          style={{ color: '#fda4af', background: 'rgba(251,113,133,0.08)', borderColor: 'rgba(251,113,133,0.35)' }}
-        >
-          {error}
-        </div>
-      )}
+    </>
+  );
+}
+
+function radioKeys(event: KeyboardEvent<HTMLElement>, axis: 'x' | 'y') {
+  const [back, forward] = axis === 'x' ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'];
+  const step = event.key === forward ? 1 : event.key === back ? -1 : 0;
+  if (!step) return;
+  event.preventDefault();
+  const radios = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')];
+  const next = radios[(radios.indexOf(event.target as HTMLElement) + step + radios.length) % radios.length];
+  next?.focus();
+  next?.click();
+}
+
+function Segmented<T extends string | boolean>({
+  label,
+  options,
+  value,
+  onSelect,
+}: {
+  label: string;
+  options: { value: T; label: string }[];
+  value: T;
+  onSelect: (next: T) => void;
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className="seg set-seg" onKeyDown={(event) => radioKeys(event, 'x')}>
+      {options.map((option) => {
+        const active = value === option.value;
+        return (
+          <button
+            key={String(option.value)}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            tabIndex={active ? 0 : -1}
+            data-state={active ? 'active' : 'inactive'}
+            className="seg__item"
+            onClick={() => onSelect(option.value)}
+          >
+            {option.label}
+          </button>
+        );
+      })}
     </div>
   );
 }
 
 const fontOptions: { value: SettingsRow['font']; label: string; family: string }[] = [
-  { value: 'default', label: 'Our current', family: 'var(--af-sans)' },
+  { value: 'default', label: 'System default', family: 'var(--c-font)' },
   { value: 'times', label: 'Times New Roman', family: "'Times New Roman', Times, Georgia, serif" },
   { value: 'garamond', label: 'EB Garamond', family: "'EB Garamond', Garamond, Georgia, serif" },
   { value: 'marcellus', label: 'Marcellus', family: "Marcellus, 'Trajan Pro', Georgia, serif" },
@@ -243,81 +358,56 @@ function FontSettingsPanel({
   onChange: (patch: Partial<Omit<SettingsRow, 'id'>>) => Promise<void>;
 }) {
   return (
-    <div className="flex flex-col gap-5">
-      <div>
-        <span className="mb-2 block text-[12px] uppercase tracking-[0.08em] text-subtle-foreground">Font</span>
-        <div role="radiogroup" aria-label="Font" className="seg h-auto w-full">
-          {fontOptions.map((option) => {
-            const active = settings.font === option.value;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                data-state={active ? 'active' : 'inactive'}
-                className="seg__item flex flex-1 flex-col items-center gap-2 py-4"
-                onClick={() => void onChange({ font: option.value })}
-              >
-                <span className="text-2xl" style={{ fontFamily: option.family }}>
-                  Aa
-                </span>
-                <span className="text-[12px] text-muted-foreground">{option.label}</span>
-              </button>
-            );
-          })}
+    <>
+      <div className="set-list">
+        <div className="set-row">
+          <span className="set-name">Theme</span>
+          <Segmented
+            label="Theme"
+            options={themeOptions}
+            value={settings.theme}
+            onSelect={(theme) => void onChange({ theme })}
+          />
+        </div>
+        <div className="set-row set-row--width">
+          <div className="set-label">
+            <span className="set-name">Page width</span>
+            <span className="set-help">
+              {settings.fullWidth ? 'Every program fills the window.' : 'Every program sits in a reading column.'}
+            </span>
+          </div>
+          <Segmented
+            label="Page width"
+            options={widthOptions}
+            value={settings.fullWidth}
+            onSelect={(fullWidth) => void onChange({ fullWidth })}
+          />
         </div>
       </div>
 
-      <div>
-        <span className="mb-2 block text-[12px] uppercase tracking-[0.08em] text-subtle-foreground">Theme</span>
-        <div role="radiogroup" aria-label="Theme" className="seg h-auto w-full">
-          {themeOptions.map((option) => {
-            const active = settings.theme === option.value;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                data-state={active ? 'active' : 'inactive'}
-                className="seg__item flex-1 py-2.5"
-                onClick={() => void onChange({ theme: option.value })}
-              >
+      <span className="set-heading">Font</span>
+      <div role="radiogroup" aria-label="Font" className="set-list" onKeyDown={(event) => radioKeys(event, 'y')}>
+        {fontOptions.map((option) => {
+          const active = settings.font === option.value;
+          return (
+            <button
+              key={option.value}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              tabIndex={active ? 0 : -1}
+              className="set-row set-choice"
+              onClick={() => void onChange({ font: option.value })}
+            >
+              <span className="set-name" style={{ fontFamily: option.family }}>
                 {option.label}
-              </button>
-            );
-          })}
-        </div>
+              </span>
+              {active && <Check size={16} aria-hidden="true" />}
+            </button>
+          );
+        })}
       </div>
-
-      <div>
-        <span className="mb-2 block text-[12px] uppercase tracking-[0.08em] text-subtle-foreground">Page width</span>
-        <div role="radiogroup" aria-label="Page width" className="seg h-auto w-full">
-          {widthOptions.map((option) => {
-            const active = settings.fullWidth === option.value;
-            return (
-              <button
-                key={String(option.value)}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                data-state={active ? 'active' : 'inactive'}
-                className="seg__item flex-1 py-2.5"
-                onClick={() => void onChange({ fullWidth: option.value })}
-              >
-                {option.label}
-              </button>
-            );
-          })}
-        </div>
-        <p className="mt-2 text-[13px] text-muted-foreground">
-          {settings.fullWidth
-            ? 'Every program fills the window.'
-            : 'Every program sits in a reading column.'}
-        </p>
-      </div>
-    </div>
+    </>
   );
 }
 
@@ -338,30 +428,22 @@ function DisplayedAppsPanel({
   };
 
   return (
-    <div className="flex flex-col gap-3">
-      <p className="text-[13px] text-muted-foreground">
-        Choose which applications show in the nav bar, the dashboard, and the split picker.
-      </p>
-      <ul className="flex flex-col gap-1">
-        {programs.filter((program) => !program.archived).map((program) => {
-          const checked = !hidden.has(program.slug);
-          const id = `prf-app-${program.slug}`;
-          return (
-            <li
-              key={program.slug}
-              className="flex items-center gap-3 border-b border-white/[0.06] px-2 py-2 last:border-b-0"
-            >
-              <span className="shrink-0 font-mono text-[14px] text-muted-foreground">{program.mark}</span>
-              <span className="min-w-0 flex-1 truncate text-[14px] text-foreground">{program.name}</span>
-              <Label htmlFor={id} className="shrink-0 gap-2 text-[12px] text-muted-foreground">
-                {checked ? 'Shown' : 'Hidden'}
-                <Checkbox id={id} checked={checked} onCheckedChange={() => toggle(program.slug)} />
-              </Label>
-            </li>
-          );
-        })}
+    <>
+      <p className="set-intro">Choose what shows in the menu, the dashboard and the split picker.</p>
+      <ul className="set-list">
+        {programs.filter((program) => !program.archived).map((program) => (
+          <li key={program.slug}>
+            <label className="set-row set-app">
+              <span className="set-mark" aria-hidden="true">
+                {program.mark}
+              </span>
+              <span className="set-name">{program.name}</span>
+              <Checkbox checked={!hidden.has(program.slug)} onCheckedChange={() => toggle(program.slug)} />
+            </label>
+          </li>
+        ))}
       </ul>
-    </div>
+    </>
   );
 }
 
@@ -431,94 +513,113 @@ function LedgerPanel() {
     }
   };
 
+  const errorLine = (key: string) =>
+    errors[key] && (
+      <p role="alert" className="set-error">
+        {errors[key]}
+      </p>
+    );
+
   const rateRow = (
     key: 'proctor' | 'ta',
     label: string,
     form: RateForm,
     set: (next: RateForm) => void,
   ) => (
-    <div className="flex flex-col gap-1.5">
-      <Label htmlFor={`prf-ledger-${key}`}>{label}</Label>
-      <div className="flex gap-2">
-        <Input
-          id={`prf-ledger-${key}`}
-          type="number"
-          min={0}
-          step="any"
-          className="rounded-[10px]"
-          disabled={form.none}
-          value={form.amount}
-          onChange={(event) => set({ ...form, amount: event.target.value })}
-        />
-        <select
-          aria-label={`${label} basis`}
-          className="h-9 rounded-[10px] border border-[var(--c-line-strong)] bg-transparent px-2 text-[14px] text-foreground"
-          value={form.none ? 'none' : form.per}
-          onChange={(event) =>
-            event.target.value === 'none'
-              ? set({ ...form, none: true })
-              : set({ none: false, amount: form.amount, per: event.target.value as LedgerRate['per'] })
-          }
-        >
-          <option value="session">per session</option>
-          <option value="hour">per hour</option>
-          <option value="none">No rate</option>
-        </select>
+    <div>
+      <div className="set-row set-row--stack">
+        <Label htmlFor={`prf-ledger-${key}`} className="set-name">
+          {label}
+        </Label>
+        <div className="set-control">
+          <Input
+            id={`prf-ledger-${key}`}
+            type="number"
+            min={0}
+            step="any"
+            className="set-amount"
+            disabled={form.none}
+            value={form.amount}
+            onChange={(event) => set({ ...form, amount: event.target.value })}
+          />
+          <select
+            aria-label={`${label} basis`}
+            className="set-select"
+            value={form.none ? 'none' : form.per}
+            onChange={(event) =>
+              event.target.value === 'none'
+                ? set({ ...form, none: true })
+                : set({ none: false, amount: form.amount, per: event.target.value as LedgerRate['per'] })
+            }
+          >
+            <option value="session">per session</option>
+            <option value="hour">per hour</option>
+            <option value="none">No rate</option>
+          </select>
+        </div>
       </div>
-      {errors[key] && (
-        <p role="alert" className="text-[12px] text-destructive">
-          {errors[key]}
-        </p>
-      )}
+      {errorLine(key)}
     </div>
   );
 
   return (
-    <div className="flex flex-col gap-5">
-      <p className="text-[13px] text-muted-foreground">
+    <form
+      noValidate
+      aria-label="Ledger"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+    >
+      <p className="set-intro">
         Hours come from proctor sessions and Teaching events. Rates turn them into a pay estimate on the Desk.
       </p>
-      <div className="grid grid-cols-2 gap-4">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="prf-ledger-minutes">Proctor session length</Label>
-          <Input
-            id="prf-ledger-minutes"
-            type="number"
-            min={PROCTOR_MINUTES_MIN}
-            max={PROCTOR_MINUTES_MAX}
-            className="rounded-[10px]"
-            value={minutes}
-            onChange={(event) => setMinutes(event.target.value)}
-          />
-          {errors.minutes && (
-            <p role="alert" className="text-[12px] text-destructive">
-              {errors.minutes}
-            </p>
-          )}
+      <div className="set-list">
+        <div>
+          <div className="set-row">
+            <Label htmlFor="prf-ledger-minutes" className="set-name">
+              Proctor session length
+            </Label>
+            <div className="set-control">
+              <Input
+                id="prf-ledger-minutes"
+                type="number"
+                min={PROCTOR_MINUTES_MIN}
+                max={PROCTOR_MINUTES_MAX}
+                className="set-short"
+                value={minutes}
+                onChange={(event) => setMinutes(event.target.value)}
+              />
+              <span className="set-help">min</span>
+            </div>
+          </div>
+          {errorLine('minutes')}
         </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="prf-ledger-currency">Currency</Label>
-          <Input
-            id="prf-ledger-currency"
-            maxLength={3}
-            className="rounded-[10px] uppercase"
-            value={currency}
-            onChange={(event) => setCurrency(event.target.value.toUpperCase())}
-          />
-          {errors.currency && (
-            <p role="alert" className="text-[12px] text-destructive">
-              {errors.currency}
-            </p>
-          )}
+        <div>
+          <div className="set-row">
+            <Label htmlFor="prf-ledger-currency" className="set-name">
+              Currency
+            </Label>
+            <div className="set-control">
+              <Input
+                id="prf-ledger-currency"
+                maxLength={3}
+                className="set-short set-code"
+                value={currency}
+                onChange={(event) => setCurrency(event.target.value.toUpperCase())}
+              />
+            </div>
+          </div>
+          {errorLine('currency')}
         </div>
+        {rateRow('proctor', 'Proctor rate', proctor, setProctor)}
+        {rateRow('ta', 'TA rate', ta, setTa)}
       </div>
-      {rateRow('proctor', 'Proctor rate', proctor, setProctor)}
-      {rateRow('ta', 'TA rate', ta, setTa)}
-      <div className="flex items-center gap-3">
-        <Button onClick={() => void save()}>Save</Button>
-        <span role="status" className="text-[13px] text-muted-foreground">{saved ? 'Saved.' : ''}</span>
-        {failed && <span role="alert" className="text-[13px] text-destructive">That did not save. Try again.</span>}
+      <div className="set-actions">
+        <Button type="submit">Save</Button>
+        <span role="status" className="set-ok">{saved ? 'Saved.' : ''}</span>
+        {failed && <span role="alert" className="set-error">That did not save. Try again.</span>}
       </div>
-    </div>
+    </form>
   );
 }

@@ -26,6 +26,7 @@ import {
   deleteEvent,
   isSameDay,
   isTimeGrid,
+  newEventStart,
   packWeighted,
   saveEvent,
   stepAnchor,
@@ -158,6 +159,7 @@ export function CalendarScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 's
       ),
     [entries, range],
   );
+  const history = useMemo(() => entries.filter((entry) => entry.kind === 'event'), [entries]);
 
   const commit = useCallback(
     async (action: () => Promise<unknown>) => {
@@ -213,7 +215,7 @@ export function CalendarScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 's
             <Button
               className={phone ? 'dt-ctl dt-square' : 'dt-ctl'}
               aria-label={phone ? 'New event' : undefined}
-              onClick={() => setEditing({ start: withHour(selected, 9) })}
+              onClick={() => setEditing({ start: newEventStart(selected, new Date()) })}
             >
               <Plus size={phone ? 18 : 16} aria-hidden />
               {!phone && 'New event'}
@@ -322,7 +324,8 @@ export function CalendarScreen({ paneWidth = 'full' }: { paneWidth?: 'full' | 's
           initialTask={editing.taskId ?? null}
           initialSectionIds={editing.sectionIds ?? []}
           onCancel={() => setEditing(null)}
-          onSave={(input) => void commit(() => saveEvent({ ...input, id: editing.id }))}
+          history={history}
+          onSave={(input) => commit(() => saveEvent({ ...input, id: editing.id }))}
           onDelete={editing.id ? () => void commit(() => deleteEvent(editing.id!)) : undefined}
         />
       )}

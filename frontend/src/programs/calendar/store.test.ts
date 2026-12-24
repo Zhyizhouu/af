@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { packWeighted } from './store';
+import { newEventStart, packWeighted } from './store';
 
 const item = (id: string, start: number, end: number, light = false) => ({ id, start, end, light });
 const pack = (items: ReturnType<typeof item>[]) =>
@@ -31,5 +31,24 @@ describe('packWeighted', () => {
     const lanes = pack([item('event', 0, 60), item('todo', 0, 30, true), item('lone', 200, 230, true)]);
     expect(lanes.get('lone')!.left).toBe(0);
     expect(lanes.get('lone')!.width).toBe(100);
+  });
+});
+
+describe('newEventStart', () => {
+  const day = new Date(2026, 0, 5);
+  const at = (hour: number, minute = 0) => new Date(2026, 0, 5, hour, minute);
+
+  it('proposes the next full hour today', () => {
+    expect(newEventStart(day, at(9, 45))).toEqual(at(10));
+    expect(newEventStart(day, at(9, 20))).toEqual(at(10));
+    expect(newEventStart(day, at(10))).toEqual(at(10));
+  });
+
+  it('stays on the day after 23:00', () => {
+    expect(newEventStart(day, at(23, 30))).toEqual(at(23));
+  });
+
+  it('proposes 09:00 on another day', () => {
+    expect(newEventStart(new Date(2026, 0, 8), at(14, 10))).toEqual(new Date(2026, 0, 8, 9));
   });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useInRouterContext, useNavigate } from 'react-router-dom';
 import {
   Calendar,
@@ -27,6 +27,12 @@ import { PageBody } from './PageBody';
 import { PageSections } from './PageSections';
 import { PageSteps } from './PageSteps';
 import { deletePage, findPriorityProperty, savePageField, savePageValue } from './store';
+
+function blurOnEnter(event: ReactKeyboardEvent<HTMLInputElement>) {
+  if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.currentTarget.blur();
+}
 
 /**
  * One page's detail: icon, title, and one field per active property.
@@ -141,6 +147,7 @@ export function PageDetail({
             setTitle(event.target.value);
           }}
           onBlur={commitTitle}
+          onKeyDown={blurOnEnter}
         />
         <div className="tsk__detail-actions">
           {mode === 'peek' ? (
@@ -452,6 +459,7 @@ function DraftInput({
         draft.current = event.target.value;
         setShown(event.target.value);
       }}
+      onKeyDown={blurOnEnter}
       onBlur={() => {
         focused.current = false;
         if (dirty.current) flush();

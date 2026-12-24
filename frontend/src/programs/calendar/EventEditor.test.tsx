@@ -1,5 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import type { AgendaEntry } from '../../data/agenda';
 import { openScope } from '../../data/db';
 import { builtInCategories } from './categories';
 import { EventEditor } from './EventEditor';
@@ -15,6 +16,11 @@ beforeAll(() => {
   Element.prototype.setPointerCapture = () => {};
   Element.prototype.releasePointerCapture = () => {};
   Element.prototype.scrollIntoView = () => {};
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
 });
 
 let taskId = '';
@@ -78,5 +84,99 @@ describe('EventEditor task sessions', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Ideation' }));
     fireEvent.click(screen.getByRole('button', { name: 'Remove Ideation' }));
     expect(screen.queryAllByRole('listitem')).toHaveLength(0);
+  });
+});
+
+describe('EventEditor start and end', () => {
+  const input = (label: 'Start' | 'End') => screen.getByLabelText<HTMLInputElement>(label);
+  const set = (label: 'Start' | 'End', value: string) =>
+    fireEvent.change(input(label), { target: { value } });
+
+  it('moves End with Start, keeping the length', () => {
+    mount();
+    set('Start', '2026-01-05T09:45');
+    expect(input('End').value).toBe('2026-01-05T10:45');
+    set('End', '2026-01-05T11:45');
+    set('Start', '2026-01-05T13:00');
+    expect(input('End').value).toBe('2026-01-05T15:00');
+  });
+
+  it('leaves End while Start is empty and keeps the length afterwards', () => {
+    mount();
+    set('End', '2026-01-05T11:00');
+    set('Start', '');
+    expect(input('End').value).toBe('2026-01-05T11:00');
+    set('Start', '2026-01-05T14:00');
+    expect(input('End').value).toBe('2026-01-05T16:00');
+  });
+
+  it('never moves Start when End changes', () => {
+    mount();
+    set('End', '2026-01-05T08:00');
+    expect(input('Start').value).toBe('2026-01-05T09:00');
+  });
+});
+
+describe('EventEditor category and submit', () => {
+  const type = (value: string) =>
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value } });
+  const chip = (name: string) => screen.getByRole('button', { name });
+  const form = () => screen.getByLabelText('Title').closest('form')!;
+
+  it('selects the category from the title', () => {
+    mount();
+    type('Gym');
+    expect(chip('Health')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('From the title')).toBeInTheDocument();
+  });
+
+  it('keeps a clicked category when the title changes', () => {
+    mount();
+    fireEvent.click(chip('Social'));
+    type('Gym');
+    expect(chip('Social')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByText('From the title')).toBeNull();
+  });
+
+  it('never changes the category of an existing event', () => {
+    render(
+      <EventEditor
+        initial={{
+          kind: 'event',
+          id: 'e1',
+          title: 'Gym',
+          category: 'other',
+          start: new Date(2026, 0, 5, 9, 0),
+          end: new Date(2026, 0, 5, 10, 0),
+          allDay: false,
+        } as AgendaEntry}
+        start={new Date(2026, 0, 5, 9, 0)}
+        categories={[...builtInCategories]}
+        onSave={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    expect(chip('Other')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('saves once while a save is pending', async () => {
+    let finish = () => {};
+    const onSave = mount(vi.fn(() => new Promise<void>((resolve) => (finish = resolve))));
+    type('Gym');
+    fireEvent.submit(form());
+    fireEvent.submit(form());
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave.mock.calls[0]![0].category).toBe('health');
+    await act(async () => finish());
+    fireEvent.submit(form());
+    expect(onSave).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not save an empty title or on Cancel', () => {
+    const onSave = mount();
+    fireEvent.submit(form());
+    type('Gym');
+    fireEvent.click(chip('Cancel'));
+    expect(onSave).not.toHaveBeenCalled();
   });
 });

@@ -9,6 +9,15 @@ export const isSameDay = (a: Date, b: Date): boolean =>
   a.getMonth() === b.getMonth() &&
   a.getDate() === b.getDate();
 
+export const newEventStart = (day: Date, now: Date): Date => {
+  let hour = 9;
+  if (isSameDay(day, now)) {
+    const onTheHour = !now.getMinutes() && !now.getSeconds() && !now.getMilliseconds();
+    hour = Math.min(now.getHours() + (onTheHour ? 0 : 1), 23);
+  }
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour);
+};
+
 export const daysInMonth = (year: number, month: number): number =>
   new Date(year, month + 1, 0).getDate();
 
